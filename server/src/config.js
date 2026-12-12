@@ -1,0 +1,52 @@
+import dotenv from 'dotenv';
+import { createRequire } from 'module';
+import { logger } from './logger.js';
+import { expandCidr } from './scanner/cidr.js';
+
+dotenv.config();
+const { version } = createRequire(import.meta.url)('../package.json');
+
+export const config = {
+  version,
+  port: Number(process.env.PORT) || 4000,
+  // Optional: with a password set, the dashboard and API ask for it
+  adminPassword: process.env.ADMIN_PASSWORD || '',
+  scanRange: process.env.SCAN_RANGE || '192.168.1.0/24',
+  pingTimeoutMs: Number(process.env.PING_TIMEOUT_MS) || 800,
+  pingConcurrency: Number(process.env.PING_CONCURRENCY) || 32,
+  dnsLookupEnabled: process.env.DNS_LOOKUP_ENABLED !== 'false',
+  // Development only: the Vite dev server's address. Leave unset in production.
+  corsOrigin: process.env.CORS_ORIGIN || '',
+
+  vendorLookup: {
+    // When true, MAC prefixes not found in the local OUI table are looked
+    // up against the public api.macvendors.com service and cached. Off by
+    // default since it sends (partial) MAC addresses to a third party.
+    online: process.env.VENDOR_LOOKUP_ONLINE === 'true',
+  },
+
+  unifi: {
+    enabled: process.env.UNIFI_ENABLED === 'true',
+    host: process.env.UNIFI_HOST || '',
+    port: Number(process.env.UNIFI_PORT) || 443,
+    apiKey: process.env.UNIFI_API_KEY || '',
+    // A specific site UUID, or 'default' to auto-resolve the first site
+    // returned by the controller.
+    siteId: process.env.UNIFI_SITE_ID || 'default',
+    // UniFi OS consoles (UDM/UDM Pro/Cloud Gateway) serve the local
+    // Integrations API over HTTPS with a self-signed certificate by default.
+    verifySsl: process.env.UNIFI_VERIFY_SSL === 'true',
+  },
+};
+
+try {
+  expandCidr(config.scanRange);
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
+
+if (config.unifi.enabled && (!config.unifi.host || !config.unifi.apiKey)) {
+  logger.warn('UNIFI_ENABLED=true but UNIFI_HOST/UNIFI_API_KEY are not set — disabling UniFi integration.');
+  config.unifi.enabled = false;
+}

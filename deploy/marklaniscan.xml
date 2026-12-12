@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>markLaniscan</Name>
+  <Repository>ghcr.io/seeburginrun/marklaniscan:latest</Repository>
+  <Registry>https://github.com/seeburginrun/markLaniscan/pkgs/container/marklaniscan</Registry>
+  <Network>host</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/seeburginrun/markLaniscan/issues</Support>
+  <Project>https://github.com/seeburginrun/markLaniscan</Project>
+  <Overview>Finds the devices on your home network and shows them as a live map and a list: IP address, MAC address, hostname, maker and whether each is online. It pings a range you choose, reads the neighbour table and can ask a UniFi gateway for its clients. Uses host networking. Set a password and keep it on your LAN.</Overview>
+  <Category>Network:Management Tools:</Category>
+  <WebUI>http://[IP]:4000/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/seeburginrun/unraid-templates/main/marklaniscan.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/seeburginrun/markLaniscan/main/docs/icon.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Config Name="Scan range" Target="SCAN_RANGE" Default="192.168.1.0/24" Mode="" Description="Your network as CIDR, such as 192.168.1.0/24. Up to a /16" Type="Variable" Display="always" Required="true" Mask="false">192.168.1.0/24</Config>
+  <Config Name="Admin password" Target="ADMIN_PASSWORD" Default="" Mode="" Description="The password for the dashboard (any user name, such as admin). Empty: anyone on your network sees every device" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Port" Target="PORT" Default="4000" Mode="" Description="The dashboard's port. Host networking: if you change it, change the WebUI address too" Type="Variable" Display="always" Required="true" Mask="false">4000</Config>
+  <Config Name="Ping timeout (ms)" Target="PING_TIMEOUT_MS" Default="800" Mode="" Description="How long to wait for each ping" Type="Variable" Display="advanced" Required="false" Mask="false">800</Config>
+  <Config Name="Pings at once" Target="PING_CONCURRENCY" Default="32" Mode="" Description="How many addresses to ping at the same time" Type="Variable" Display="advanced" Required="false" Mask="false">32</Config>
+  <Config Name="Hostname lookups" Target="DNS_LOOKUP_ENABLED" Default="true" Mode="" Description="false skips reverse DNS lookups, for faster scans" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="Online maker lookup" Target="VENDOR_LOOKUP_ONLINE" Default="false" Mode="" Description="true sends the first half of unknown MAC addresses to api.macvendors.com" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="UniFi: on" Target="UNIFI_ENABLED" Default="false" Mode="" Description="true asks a UniFi OS console for its client list" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="UniFi: address" Target="UNIFI_HOST" Default="" Mode="" Description="The console's address, such as 192.168.1.1" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="UniFi: API key" Target="UNIFI_API_KEY" Default="" Mode="" Description="From UniFi OS: Settings, Control Plane, Integrations" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="UniFi: site" Target="UNIFI_SITE_ID" Default="default" Mode="" Description="default, or a site's ID" Type="Variable" Display="advanced" Required="false" Mask="false">default</Config>
+  <Config Name="UniFi: check certificate" Target="UNIFI_VERIFY_SSL" Default="false" Mode="" Description="true only if the console has a trusted certificate" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+</Container>

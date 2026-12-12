@@ -1,0 +1,25 @@
+{
+  "name": "marklaniscan",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Web-based LAN scanner and network mapper",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "server": "npm run dev -w server",
+    "client": "npm run dev -w client",
+    "test": "npm test -w server",
+    "build": "npm run build -w client",
+    "start": "npm start -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  },
+  "license": "AGPL-3.0-or-later",
+  "overrides": {
+    "qs": "^6.16.3"
+  }
+}
