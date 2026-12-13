@@ -105,7 +105,7 @@ export async function runScan(io) {
     }
     if (!firstScan && newDevices.length) {
       logger.info(`${newDevices.length} new device(s): ${newDevices.map((d) => d.ip).join(', ')}`);
-      await alertNewDevices(newDevices);
+      alertNewDevices(newDevices); // not awaited: a slow webhook mustn't hold up the scan
     }
     const stats = deviceStore.getStats();
     io.emit('scan:complete', {

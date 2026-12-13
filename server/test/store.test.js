@@ -54,3 +54,13 @@ test('a name and notes follow the device to a new IP, and clear when empty', () 
   deviceStore.setLabel('10.0.0.20', {});
   assert.equal(deviceStore.get('10.0.0.21').name, undefined);
 });
+
+test('a missed MAC neither drops the known one nor alerts twice', () => {
+  deviceStore.upsert({ ip: '10.0.0.30', mac: 'AA:BB:CC:00:00:30', status: 'online' });
+  const { device } = deviceStore.upsert({ ip: '10.0.0.30', mac: null, status: 'online' });
+  assert.equal(device.mac, 'AA:BB:CC:00:00:30');
+
+  assert.equal(deviceStore.remember({ ip: '10.0.0.31', mac: null }), true); // first seen without a MAC
+  assert.equal(deviceStore.remember({ ip: '10.0.0.31', mac: 'AA:BB:CC:00:00:31' }), false); // its MAC turns up
+  assert.equal(deviceStore.remember({ ip: '10.0.0.32', mac: 'AA:BB:CC:00:00:32' }), true);
+});

@@ -52,8 +52,9 @@ try {
   process.exit(1);
 }
 
-if (!Number.isFinite(config.scanIntervalMinutes) || config.scanIntervalMinutes < 0) {
-  logger.error('SCAN_INTERVAL_MINUTES must be 0 (off) or a number of minutes');
+// Over about 24.8 days setInterval overflows and fires every millisecond, so cap it at a week
+if (!Number.isFinite(config.scanIntervalMinutes) || config.scanIntervalMinutes < 0 || config.scanIntervalMinutes > 10080) {
+  logger.error('SCAN_INTERVAL_MINUTES must be 0 (off) or up to 10080 minutes (a week)');
   process.exit(1);
 }
 

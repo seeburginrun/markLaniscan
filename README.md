@@ -91,7 +91,7 @@ Set these as environment variables (the Unraid template has a field for each), o
 | `PORT` | The port the dashboard listens on | `4000` |
 | `PING_TIMEOUT_MS` | How long to wait for each ping | `800` |
 | `PING_CONCURRENCY` | How many addresses to ping at once | `32` |
-| `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans. `0` turns them off | `15` |
+| `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans, up to 10080 (a week). `0` turns them off | `15` |
 | `ALERT_WEBHOOK_URL` | Where to post new-device alerts. See [Get told about new devices](#get-told-about-new-devices) | Empty |
 | `DATA_DIR` | Where `devices.json` is kept. Empty keeps devices in memory only | `/data` in the container |
 | `PUID`, `PGID` | Who owns the data folder | `99`, `100` (Unraid's nobody and users) |

@@ -56,7 +56,8 @@ class DeviceStore {
     const id = device.mac || device.ip;
     if (this.known.has(id)) return false;
     this.known.add(id);
-    return true;
+    // First seen by IP alone (ARP missed its MAC): not new when the MAC turns up
+    return !(device.mac && this.known.has(device.ip));
   }
 
   upsert(partial) {
@@ -64,6 +65,7 @@ class DeviceStore {
     const merged = {
       ...existing,
       ...partial,
+      mac: partial.mac ?? existing?.mac ?? null, // ARP misses a MAC now and then: keep the one we had
       lastSeen: partial.status === 'online' ? new Date().toISOString() : existing?.lastSeen ?? null,
     };
     this.devices.set(partial.ip, merged);

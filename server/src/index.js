@@ -15,7 +15,13 @@ import { runScan } from './scanner/scan.js';
 
 if (config.dataDir) {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  if (deviceStore.load(config.dataDir)) logger.info(`Loaded ${deviceStore.getAll().length} devices from ${config.dataDir}`);
+  try {
+    if (deviceStore.load(config.dataDir)) logger.info(`Loaded ${deviceStore.getAll().length} devices from ${config.dataDir}`);
+  } catch (error) {
+    // A damaged file mustn't stop startup: keep it for a look, start empty
+    fs.renameSync(deviceStore.file, `${deviceStore.file}.bad`);
+    logger.error(`Couldn't read devices.json (${error.message}): moved it to devices.json.bad and started empty`);
+  }
 }
 
 const auth = createAuth(config.adminPassword);
@@ -28,6 +34,8 @@ app.use(sameSiteOnly);
 app.use(express.json());
 
 const server = http.createServer(app);
+// As PID 1 in a container, Node ignores SIGTERM unless told: stop at once instead of being killed
+process.on('SIGTERM', () => process.exit(0));
 const io = new Server(server, config.corsOrigin ? { cors: { origin: config.corsOrigin } } : {});
 io.use(auth.socketMiddleware);
 
