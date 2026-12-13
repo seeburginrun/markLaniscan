@@ -8,6 +8,7 @@ import { pingHost } from './ping.js';
 import { getArpTable } from './arpTable.js';
 import { reverseLookup } from './dns.js';
 import { asyncPool } from './asyncPool.js';
+import { alertNewDevices } from '../alerts.js';
 
 let scanning = false;
 
@@ -34,6 +35,9 @@ export async function runScan(io) {
 
     const onlineIps = new Set();
     const unifiHandledIps = new Set();
+    // The very first scan finds everything: learn it quietly, alert from then on
+    const firstScan = deviceStore.known.size === 0;
+    const newDevices = [];
 
     // UniFi is authoritative and fast: query it first so its richer client
     // data (name, wired/wireless, network/VLAN) wins, and so those hosts are
@@ -42,6 +46,7 @@ export async function runScan(io) {
     for (const unifiDevice of unifiDevices) {
       const vendor = await lookupVendor(unifiDevice.mac);
       const { device, isNew } = deviceStore.upsert({ ...unifiDevice, vendor });
+      if (deviceStore.remember(device)) newDevices.push(device);
       onlineIps.add(unifiDevice.ip);
       unifiHandledIps.add(unifiDevice.ip);
       io.emit(isNew ? 'device:found' : 'device:updated', device);
@@ -84,6 +89,7 @@ export async function runScan(io) {
         status: 'online',
         source: 'ping',
       });
+      if (deviceStore.remember(device)) newDevices.push(device);
 
       io.emit(isNew ? 'device:found' : 'device:updated', device);
     });
@@ -92,6 +98,15 @@ export async function runScan(io) {
     wentOffline.forEach((device) => io.emit('device:updated', device));
 
     deviceStore.setLastScanAt(new Date().toISOString());
+    try {
+      deviceStore.save();
+    } catch (error) {
+      logger.error(`Couldn't save devices: ${error.message}`);
+    }
+    if (!firstScan && newDevices.length) {
+      logger.info(`${newDevices.length} new device(s): ${newDevices.map((d) => d.ip).join(', ')}`);
+      await alertNewDevices(newDevices);
+    }
     const stats = deviceStore.getStats();
     io.emit('scan:complete', {
       ...stats,

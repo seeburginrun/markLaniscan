@@ -10,6 +10,13 @@ import { logger } from './logger.js';
 import { createAuth, sameSiteOnly } from './auth.js';
 import { createApiRouter } from './routes/api.js';
 import { registerSocketHandlers } from './sockets/socket.js';
+import { deviceStore } from './deviceStore.js';
+import { runScan } from './scanner/scan.js';
+
+if (config.dataDir) {
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  if (deviceStore.load(config.dataDir)) logger.info(`Loaded ${deviceStore.getAll().length} devices from ${config.dataDir}`);
+}
 
 const auth = createAuth(config.adminPassword);
 const app = express();
@@ -55,4 +62,10 @@ server.listen(config.port, () => {
       ? `UniFi integration enabled (${config.unifi.host})`
       : 'UniFi integration disabled'
   );
+  if (config.scanIntervalMinutes > 0) {
+    logger.info(`Scanning every ${config.scanIntervalMinutes} minutes`);
+    const scan = () => runScan(io).catch((error) => logger.error('Unhandled scan error', error));
+    setTimeout(scan, 5000);
+    setInterval(scan, config.scanIntervalMinutes * 60_000);
+  }
 });

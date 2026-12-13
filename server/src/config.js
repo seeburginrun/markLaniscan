@@ -15,6 +15,12 @@ export const config = {
   pingTimeoutMs: Number(process.env.PING_TIMEOUT_MS) || 800,
   pingConcurrency: Number(process.env.PING_CONCURRENCY) || 32,
   dnsLookupEnabled: process.env.DNS_LOOKUP_ENABLED !== 'false',
+  // Minutes between automatic scans, starting just after startup. 0 turns them off.
+  scanIntervalMinutes: Number(process.env.SCAN_INTERVAL_MINUTES ?? 15),
+  // Where devices.json is kept. Empty: devices live in memory only.
+  dataDir: process.env.DATA_DIR || '',
+  // Gets a POST for each device never seen before. Empty: no alerts.
+  alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || '',
   // Development only: the Vite dev server's address. Leave unset in production.
   corsOrigin: process.env.CORS_ORIGIN || '',
 
@@ -43,6 +49,16 @@ try {
   expandCidr(config.scanRange);
 } catch (error) {
   logger.error(error.message);
+  process.exit(1);
+}
+
+if (!Number.isFinite(config.scanIntervalMinutes) || config.scanIntervalMinutes < 0) {
+  logger.error('SCAN_INTERVAL_MINUTES must be 0 (off) or a number of minutes');
+  process.exit(1);
+}
+
+if (config.alertWebhookUrl && !/^https?:\/\//.test(config.alertWebhookUrl)) {
+  logger.error('ALERT_WEBHOOK_URL must start with http:// or https://');
   process.exit(1);
 }
 

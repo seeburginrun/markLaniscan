@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/seeburginrun/markLaniscan/issues</Support>
   <Project>https://github.com/seeburginrun/markLaniscan</Project>
-  <Overview>Finds the devices on your home network and shows them as a live map and a list: IP address, MAC address, hostname, maker and whether each is online. It pings a range you choose, reads the neighbour table and can ask a UniFi gateway for its clients. Uses host networking. Set a password and keep it on your LAN.</Overview>
+  <Overview>Finds the devices on your home network and shows them as a live map and a list: IP address, MAC address, hostname, maker and whether each is online. It pings a range you choose, reads the neighbour table and can ask a UniFi gateway for its clients. Scans on a timer, keeps its devices across restarts and can alert you to new ones. Uses host networking. Set a password and keep it on your LAN.</Overview>
   <Category>Network:Management Tools:</Category>
   <WebUI>http://[IP]:4000/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/seeburginrun/unraid-templates/main/marklaniscan.xml</TemplateURL>
@@ -23,6 +23,9 @@
   <Config Name="Scan range" Target="SCAN_RANGE" Default="192.168.1.0/24" Mode="" Description="Your network as CIDR, such as 192.168.1.0/24. Up to a /16" Type="Variable" Display="always" Required="true" Mask="false">192.168.1.0/24</Config>
   <Config Name="Admin password" Target="ADMIN_PASSWORD" Default="" Mode="" Description="The password for the dashboard (any user name, such as admin). Empty: anyone on your network sees every device" Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Port" Target="PORT" Default="4000" Mode="" Description="The dashboard's port. Host networking: if you change it, change the WebUI address too" Type="Variable" Display="always" Required="true" Mask="false">4000</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/marklaniscan" Mode="rw" Description="Where markLaniscan saves its devices" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/marklaniscan</Config>
+  <Config Name="Scan every (minutes)" Target="SCAN_INTERVAL_MINUTES" Default="15" Mode="" Description="Minutes between automatic scans. 0 turns them off" Type="Variable" Display="always" Required="false" Mask="false">15</Config>
+  <Config Name="New-device alert URL" Target="ALERT_WEBHOOK_URL" Default="" Mode="" Description="Gets a JSON POST for each device never seen before, such as a Home Assistant webhook or Gotify. Empty: no alerts" Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Ping timeout (ms)" Target="PING_TIMEOUT_MS" Default="800" Mode="" Description="How long to wait for each ping" Type="Variable" Display="advanced" Required="false" Mask="false">800</Config>
   <Config Name="Pings at once" Target="PING_CONCURRENCY" Default="32" Mode="" Description="How many addresses to ping at the same time" Type="Variable" Display="advanced" Required="false" Mask="false">32</Config>
   <Config Name="Hostname lookups" Target="DNS_LOOKUP_ENABLED" Default="true" Mode="" Description="false skips reverse DNS lookups, for faster scans" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>

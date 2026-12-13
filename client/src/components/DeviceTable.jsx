@@ -9,7 +9,7 @@ const STATUS_STYLES = {
 const COLUMNS = [
   { key: 'ip', label: 'IP Address' },
   { key: 'mac', label: 'MAC Address' },
-  { key: 'hostname', label: 'Hostname' },
+  { key: 'hostname', label: 'Name' },
   { key: 'vendor', label: 'Vendor' },
   { key: 'status', label: 'Status' },
   { key: 'lastSeen', label: 'Last Seen' },
@@ -25,7 +25,7 @@ export default function DeviceTable({ devices, onSelect }) {
       // IP addresses sort by number (192.168.1.2 before 192.168.1.10), the rest as text
       const key = (d) => (sortKey === 'ip'
         ? (d.ip || '').split('.').map((n) => n.padStart(3, '0')).join('.')
-        : (d[sortKey] || '').toString().toLowerCase());
+        : ((sortKey === 'hostname' ? d.name || d.hostname : d[sortKey]) || '').toString().toLowerCase());
       const av = key(a);
       const bv = key(b);
       if (av < bv) return sortAsc ? -1 : 1;
@@ -68,7 +68,7 @@ export default function DeviceTable({ devices, onSelect }) {
             >
               <td className="px-3 py-2 font-mono">{d.ip}</td>
               <td className="px-3 py-2 font-mono text-slate-400">{d.mac || '—'}</td>
-              <td className="px-3 py-2">{d.hostname || '—'}</td>
+              <td className="px-3 py-2">{d.name || d.hostname || '—'}</td>
               <td className="px-3 py-2 text-slate-400">{d.vendor || '—'}</td>
               <td className="px-3 py-2">
                 <span className={`px-2 py-0.5 rounded-full text-xs capitalize ${STATUS_STYLES[d.status] || STATUS_STYLES.unknown}`}>

@@ -24,6 +24,24 @@ export function createApiRouter(io) {
     res.json({ devices: deviceStore.getAll() });
   });
 
+  // PUT /api/devices/:ip/label - your own name and notes for a device. Both
+  // empty clears them. They follow the device's MAC address.
+  router.put('/devices/:ip/label', (req, res) => {
+    const { name = '', notes = '' } = req.body ?? {};
+    if (typeof name !== 'string' || typeof notes !== 'string' || name.length > 60 || notes.length > 500) {
+      return res.status(400).json({ status: 'error', message: 'Name up to 60 characters, notes up to 500' });
+    }
+    const device = deviceStore.setLabel(req.params.ip, { name: name.trim(), notes: notes.trim() });
+    if (!device) return res.status(404).json({ status: 'error', message: 'No such device' });
+    try {
+      deviceStore.save();
+    } catch (error) {
+      logger.error(`Couldn't save devices: ${error.message}`);
+    }
+    io.emit('device:updated', device);
+    res.json({ device });
+  });
+
   // GET /api/stats - network statistics
   router.get('/stats', (req, res) => {
     res.json({

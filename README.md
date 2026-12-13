@@ -48,13 +48,36 @@ docker run -d --name marklaniscan --network host --restart unless-stopped \
 
 ![The device list, with made-up devices](docs/device-list.png)
 
-- Click **Scan Now** to scan. Devices appear as they're found, and the bar shows progress.
+- markLaniscan scans a few seconds after it starts, then every 15 minutes. Click **Scan Now** to
+  scan straight away. Devices appear as they're found, and the bar shows progress.
 - **Network Map** draws every device around your gateway: green is online, red offline.
 - **Device List** shows the details. Click a column heading to sort by it.
-- Type in **Search** to filter by IP address or hostname.
-- Click a device for its details and its recent online history.
+- Type in **Search** to filter by IP address, hostname, name or notes.
+- Click a device for its details and its recent online history. Give it a **Name** and **Notes**
+  there: the name replaces the hostname in the map and the list, and both follow the device's MAC
+  address if its IP address changes.
 
-markLaniscan keeps devices in memory, so a restart clears the list until the next scan.
+markLaniscan saves its devices to `devices.json` in its data folder (`/data` in the container) after
+each scan, so the list survives a restart or an update.
+
+## Get told about new devices
+
+Set `ALERT_WEBHOOK_URL`, and markLaniscan posts a message there whenever a device it has never seen
+joins your network: a new MAC address, or a new IP address for a device without one. The first
+scan learns what's already there and sends nothing.
+
+Each alert is a JSON POST:
+
+```json
+{ "event": "new_device", "title": "New device on your network",
+  "message": "kitchen-pi joined at 192.168.1.42 (AA:BB:CC:00:00:42).",
+  "device": { "ip": "192.168.1.42", "mac": "AA:BB:CC:00:00:42", "hostname": "kitchen-pi", "vendor": "Raspberry Pi" } }
+```
+
+| Service | `ALERT_WEBHOOK_URL` |
+|---|---|
+| Home Assistant | `http://<home-assistant>:8123/api/webhook/<webhook-id>`, from an automation with a **Webhook** trigger. Use `trigger.json.message` in its notify action |
+| Gotify | `http://<gotify>/message?token=<app-token>` |
 
 ## Settings
 
@@ -68,6 +91,10 @@ Set these as environment variables (the Unraid template has a field for each), o
 | `PORT` | The port the dashboard listens on | `4000` |
 | `PING_TIMEOUT_MS` | How long to wait for each ping | `800` |
 | `PING_CONCURRENCY` | How many addresses to ping at once | `32` |
+| `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans. `0` turns them off | `15` |
+| `ALERT_WEBHOOK_URL` | Where to post new-device alerts. See [Get told about new devices](#get-told-about-new-devices) | Empty |
+| `DATA_DIR` | Where `devices.json` is kept. Empty keeps devices in memory only | `/data` in the container |
+| `PUID`, `PGID` | Who owns the data folder | `99`, `100` (Unraid's nobody and users) |
 | `DNS_LOOKUP_ENABLED` | `false` skips hostname lookups, for faster scans | `true` |
 | `VENDOR_LOOKUP_ONLINE` | `true` asks api.macvendors.com about makers missing from the built-in list. That sends the first half of each unknown MAC address to that service | `false` |
 | `UNIFI_ENABLED` and the other `UNIFI_` variables | See [Connect a UniFi gateway](#connect-a-unifi-gateway) | Off |
@@ -107,7 +134,8 @@ npm run build && npm start            # the built dashboard, served by the serve
 | Starting a scan | POST only, and markLaniscan refuses POSTs from other websites |
 | Wrong passwords | After 10 in a minute, sign-in pauses for everyone for the rest of the minute |
 | Connections | Plain HTTP, so the password crosses your network unencrypted. Put a reverse proxy with HTTPS in front if you need that |
-| The container | Runs as an ordinary user. `ping` has only the raw-network capability it needs |
+| The container | Starts as root only to hand the data folder to `PUID`:`PGID`, then runs as that user. `ping` has only the raw-network capability it needs |
+| Alerts | Sent only to the `ALERT_WEBHOOK_URL` you set. They hold the new device's details |
 
 [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
 

@@ -18,7 +18,7 @@ export default function App() {
     const term = search.trim().toLowerCase();
     if (!term) return devices;
     return devices.filter(
-      (d) => d.ip?.toLowerCase().includes(term) || d.hostname?.toLowerCase().includes(term)
+      (d) => [d.ip, d.hostname, d.name, d.notes].some((v) => v?.toLowerCase().includes(term))
     );
   }, [devices, search]);
 
@@ -43,7 +43,7 @@ export default function App() {
         </a>{' '}
         (source code, AGPL-3.0)
       </footer>
-      <DeviceDetailModal device={selected} history={history} onClose={() => setSelected(null)} />
+      <DeviceDetailModal device={selected && (devices.find((d) => d.ip === selected.ip) || selected)} history={history} onClose={() => setSelected(null)} />
     </div>
   );
 }

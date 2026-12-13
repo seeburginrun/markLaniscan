@@ -10,6 +10,7 @@ function Stat({ label, value, colorClass = 'text-slate-100' }) {
 function unifiBadge(unifi) {
   if (!unifi?.enabled) return { label: 'Off', colorClass: 'text-slate-500', dotClass: 'bg-slate-600' };
   if (unifi.connected) return { label: 'Connected', colorClass: 'text-online', dotClass: 'bg-online' };
+  if (!unifi.lastError && !unifi.lastSyncAt) return { label: 'Not checked yet', colorClass: 'text-slate-500', dotClass: 'bg-slate-600' };
   return { label: unifi.lastError || 'Error', colorClass: 'text-offline', dotClass: 'bg-offline' };
 }
 

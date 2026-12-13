@@ -1,7 +1,7 @@
 {
   "name": "marklaniscan",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Web-based LAN scanner and network mapper",
   "workspaces": [
     "server",

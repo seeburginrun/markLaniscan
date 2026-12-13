@@ -83,7 +83,7 @@ export default function NetworkGraph({ devices, onSelect }) {
     let structureChanged = false;
 
     devices.forEach((device) => {
-      const label = device.hostname || device.ip;
+      const label = device.name || device.hostname || device.ip;
       const existing = cy.getElementById(device.ip);
       if (existing.nonempty()) {
         existing.data({ status: device.status, label, device });
