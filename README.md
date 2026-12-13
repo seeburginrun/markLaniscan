@@ -53,18 +53,29 @@ docker run -d --name marklaniscan --network host --restart unless-stopped \
 - **Network Map** draws every device around your gateway: green is online, red offline.
 - **Device List** shows the details. Click a column heading to sort by it.
 - Type in **Search** to filter by IP address, hostname, name or notes.
-- Click a device for its details and its recent online history. Give it a **Name** and **Notes**
-  there: the name replaces the hostname in the map and the list, and both follow the device's MAC
-  address if its IP address changes.
+- **Export CSV** downloads the device list for a spreadsheet.
+- Click a device for its details and its recent online history. There you can:
+  - give it a **Name** and **Notes**. The name replaces the hostname in the map and the list, and
+    both follow the device's MAC address if its IP address changes
+  - tick **Alert me when it goes offline or comes back**. It counts as offline after missing 2
+    scans in a row, so one dropped ping doesn't set off an alert
+  - click **Wake** to send it a Wake-on-LAN packet, if it has a MAC address and Wake-on-LAN is on
+  - click **Check ports** to see which common services it answers on, such as SSH, a web page,
+    file sharing, a printer or Home Assistant. That's a plain connection attempt to 19 ports
 
 markLaniscan saves its devices to `devices.json` in its data folder (`/data` in the container) after
 each scan, so the list survives a restart or an update.
 
-## Get told about new devices
+## Alerts
 
-Set `ALERT_WEBHOOK_URL`, and markLaniscan posts a message there whenever a device it has never seen
-joins your network: a new MAC address, or a new IP address for a device without one. The first
-scan learns what's already there and sends nothing.
+Set an alert URL (`ALERT_WEBHOOK_URL`, or on the **Settings** page), and markLaniscan posts a
+message there:
+
+| `event` | When |
+|---|---|
+| `new_device` | A device it has never seen joins your network: a new MAC address, or a new IP address for a device without one. The first scan learns what's already there and sends nothing |
+| `device_offline` | A device you watch misses 2 scans in a row |
+| `device_online` | A device you watch answers again after that |
 
 Each alert is a JSON POST:
 
@@ -81,6 +92,12 @@ Each alert is a JSON POST:
 
 ## Settings
 
+The **Settings** page changes the scan range, how often and how it scans, the alert URL and the
+UniFi connection while markLaniscan runs. It saves them to `settings.json` in the data folder, and
+they win over the template's values until you click **Reset to template values**. The API key and
+the alert URL are never shown again once saved. The password and port can only be set in the
+template.
+
 Set these as environment variables (the Unraid template has a field for each), or in
 `server/.env` when you run it from source:
 
@@ -92,7 +109,7 @@ Set these as environment variables (the Unraid template has a field for each), o
 | `PING_TIMEOUT_MS` | How long to wait for each ping | `800` |
 | `PING_CONCURRENCY` | How many addresses to ping at once | `32` |
 | `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans, up to 10080 (a week). `0` turns them off | `15` |
-| `ALERT_WEBHOOK_URL` | Where to post new-device alerts. See [Get told about new devices](#get-told-about-new-devices) | Empty |
+| `ALERT_WEBHOOK_URL` | Where to post new-device alerts. See [Alerts](#alerts) | Empty |
 | `DATA_DIR` | Where `devices.json` is kept. Empty keeps devices in memory only | `/data` in the container |
 | `PUID`, `PGID` | Who owns the data folder | `99`, `100` (Unraid's nobody and users) |
 | `DNS_LOOKUP_ENABLED` | `false` skips hostname lookups, for faster scans | `true` |
@@ -135,7 +152,8 @@ npm run build && npm start            # the built dashboard, served by the serve
 | Wrong passwords | After 10 in a minute, sign-in pauses for everyone for the rest of the minute |
 | Connections | Plain HTTP, so the password crosses your network unencrypted. Put a reverse proxy with HTTPS in front if you need that |
 | The container | Starts as root only to hand the data folder to `PUID`:`PGID`, then runs as that user. `ping` has only the raw-network capability it needs |
-| Alerts | Sent only to the `ALERT_WEBHOOK_URL` you set. They hold the new device's details |
+| Alerts | Sent only to the alert URL you set. They hold the device's details |
+| Settings page | Behind the password like the rest. Once saved, the UniFi API key and alert URL never go back to the browser. `settings.json` is readable only by the container's user |
 
 [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
 

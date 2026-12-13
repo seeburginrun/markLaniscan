@@ -50,3 +50,9 @@ export async function fetchUnifiClients() {
   const { data } = await getClient().get(`/sites/${siteId}/clients`);
   return data?.data ?? data ?? [];
 }
+
+// Forgets the connection, so the next request uses changed settings.
+export function resetUnifiClient() {
+  client = null;
+  cachedSiteId = null;
+}

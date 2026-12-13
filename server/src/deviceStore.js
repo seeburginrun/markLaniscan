@@ -41,14 +41,23 @@ class DeviceStore {
     return label ? { ...device, ...label } : device;
   }
 
-  // Sets or (both empty) clears a device's name and notes. Returns the device, or null.
-  setLabel(ip, { name = '', notes = '' }) {
+  // Sets or (all empty) clears a device's name, notes and offline watch. Returns the device, or null.
+  setLabel(ip, { name = '', notes = '', watch = false }) {
     const device = this.devices.get(ip);
     if (!device) return null;
     const id = device.mac || device.ip;
-    if (name || notes) this.labels[id] = { name, notes };
+    if (name || notes || watch) this.labels[id] = { name, notes, watch };
     else delete this.labels[id];
     return this.withLabel(device);
+  }
+
+  // Stores the result of a port check on the device. Returns the device, or null.
+  setPorts(ip, ports) {
+    const device = this.devices.get(ip);
+    if (!device) return null;
+    const updated = { ...device, ports, portsCheckedAt: new Date().toISOString() };
+    this.devices.set(ip, updated);
+    return this.withLabel(updated);
   }
 
   // Records a device as seen; true the first time its MAC (or IP) turns up.
@@ -66,20 +75,21 @@ class DeviceStore {
       ...existing,
       ...partial,
       mac: partial.mac ?? existing?.mac ?? null, // ARP misses a MAC now and then: keep the one we had
+      missedScans: partial.status === 'online' ? 0 : existing?.missedScans ?? 0,
       lastSeen: partial.status === 'online' ? new Date().toISOString() : existing?.lastSeen ?? null,
     };
     this.devices.set(partial.ip, merged);
-    return { device: this.withLabel(merged), isNew: !existing };
+    return { device: this.withLabel(merged), isNew: !existing, previous: existing };
   }
 
   markOfflineExcept(onlineIps) {
     const changed = [];
     for (const [ip, device] of this.devices) {
-      if (!onlineIps.has(ip) && device.status !== 'offline') {
-        const updated = { ...device, status: 'offline' };
-        this.devices.set(ip, updated);
-        changed.push(this.withLabel(updated));
-      }
+      if (onlineIps.has(ip)) continue;
+      // Counted, so one dropped ping doesn't set off an offline alert
+      const updated = { ...device, status: 'offline', missedScans: (device.missedScans ?? 0) + 1 };
+      this.devices.set(ip, updated);
+      if (device.status !== 'offline') changed.push(this.withLabel(updated));
     }
     return changed;
   }

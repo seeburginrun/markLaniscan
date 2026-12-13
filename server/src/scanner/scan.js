@@ -8,7 +8,10 @@ import { pingHost } from './ping.js';
 import { getArpTable } from './arpTable.js';
 import { reverseLookup } from './dns.js';
 import { asyncPool } from './asyncPool.js';
-import { alertNewDevices } from '../alerts.js';
+import { alertNewDevices, alertOffline, alertBackOnline } from '../alerts.js';
+
+// Missed scans in a row before a watched device counts as offline
+export const OFFLINE_AFTER = 2;
 
 let scanning = false;
 
@@ -38,6 +41,11 @@ export async function runScan(io) {
     // The very first scan finds everything: learn it quietly, alert from then on
     const firstScan = deviceStore.known.size === 0;
     const newDevices = [];
+    const backOnline = [];
+    const track = ({ device, previous }) => {
+      if (deviceStore.remember(device)) newDevices.push(device);
+      if (device.watch && previous?.missedScans >= OFFLINE_AFTER) backOnline.push(device);
+    };
 
     // UniFi is authoritative and fast: query it first so its richer client
     // data (name, wired/wireless, network/VLAN) wins, and so those hosts are
@@ -45,8 +53,9 @@ export async function runScan(io) {
     const unifiDevices = await discoverUnifiDevices();
     for (const unifiDevice of unifiDevices) {
       const vendor = await lookupVendor(unifiDevice.mac);
-      const { device, isNew } = deviceStore.upsert({ ...unifiDevice, vendor });
-      if (deviceStore.remember(device)) newDevices.push(device);
+      const result = deviceStore.upsert({ ...unifiDevice, vendor });
+      const { device, isNew } = result;
+      track(result);
       onlineIps.add(unifiDevice.ip);
       unifiHandledIps.add(unifiDevice.ip);
       io.emit(isNew ? 'device:found' : 'device:updated', device);
@@ -81,7 +90,7 @@ export async function runScan(io) {
       const hostname = config.dnsLookupEnabled ? await reverseLookup(address) : null;
       const vendor = await lookupVendor(mac);
 
-      const { device, isNew } = deviceStore.upsert({
+      const result = deviceStore.upsert({
         ip: address,
         mac,
         hostname,
@@ -89,7 +98,8 @@ export async function runScan(io) {
         status: 'online',
         source: 'ping',
       });
-      if (deviceStore.remember(device)) newDevices.push(device);
+      const { device, isNew } = result;
+      track(result);
 
       io.emit(isNew ? 'device:found' : 'device:updated', device);
     });
@@ -107,6 +117,10 @@ export async function runScan(io) {
       logger.info(`${newDevices.length} new device(s): ${newDevices.map((d) => d.ip).join(', ')}`);
       alertNewDevices(newDevices); // not awaited: a slow webhook mustn't hold up the scan
     }
+    const wentDown = deviceStore.getAll().filter((d) => d.watch && d.missedScans === OFFLINE_AFTER);
+    if (wentDown.length) logger.info(`Watched device(s) offline: ${wentDown.map((d) => d.ip).join(', ')}`);
+    alertOffline(wentDown);
+    alertBackOnline(backOnline);
     const stats = deviceStore.getStats();
     io.emit('scan:complete', {
       ...stats,

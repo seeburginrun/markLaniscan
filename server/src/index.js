@@ -12,6 +12,8 @@ import { createApiRouter } from './routes/api.js';
 import { registerSocketHandlers } from './sockets/socket.js';
 import { deviceStore } from './deviceStore.js';
 import { runScan } from './scanner/scan.js';
+import { scheduleScans } from './scanner/schedule.js';
+import { loadSettings } from './settings.js';
 
 if (config.dataDir) {
   fs.mkdirSync(config.dataDir, { recursive: true });
@@ -23,6 +25,7 @@ if (config.dataDir) {
     logger.error(`Couldn't read devices.json (${error.message}): moved it to devices.json.bad and started empty`);
   }
 }
+loadSettings();
 
 const auth = createAuth(config.adminPassword);
 const app = express();
@@ -70,10 +73,8 @@ server.listen(config.port, () => {
       ? `UniFi integration enabled (${config.unifi.host})`
       : 'UniFi integration disabled'
   );
+  scheduleScans(io);
   if (config.scanIntervalMinutes > 0) {
-    logger.info(`Scanning every ${config.scanIntervalMinutes} minutes`);
-    const scan = () => runScan(io).catch((error) => logger.error('Unhandled scan error', error));
-    setTimeout(scan, 5000);
-    setInterval(scan, config.scanIntervalMinutes * 60_000);
+    setTimeout(() => runScan(io).catch((error) => logger.error('Unhandled scan error', error)), 5000);
   }
 });

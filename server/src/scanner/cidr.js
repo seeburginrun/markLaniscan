@@ -32,3 +32,10 @@ export function expandCidr(cidr) {
   }
   return Array.from({ length: size - 2 }, (_, i) => fromLong(network + 1 + i));
 }
+
+// The broadcast address of a CIDR range, such as 192.168.1.255 for 192.168.1.0/24.
+export function broadcastAddress(cidr) {
+  const [address, bitsText] = String(cidr).trim().split('/');
+  const size = 2 ** (32 - Number(bitsText));
+  return fromLong(Math.floor(toLong(address) / size) * size + size - 1);
+}

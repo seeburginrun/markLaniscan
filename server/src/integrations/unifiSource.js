@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { logger } from '../logger.js';
-import { fetchUnifiClients } from './unifiClient.js';
+import { fetchUnifiClients, resetUnifiClient } from './unifiClient.js';
 
 let status = { connected: false, lastError: null, lastSyncAt: null };
 
@@ -47,4 +47,10 @@ export async function discoverUnifiDevices() {
     logger.warn(`UniFi discovery failed: ${message}`);
     return [];
   }
+}
+
+// After a settings change: a fresh connection and status.
+export function resetUnifi() {
+  resetUnifiClient();
+  status = { connected: false, lastError: null, lastSyncAt: null };
 }
