@@ -121,6 +121,9 @@ export default function SettingsPage() {
         <Row label="Hostname lookups" hint="Off makes scans faster">
           <input type="checkbox" checked={form.dnsLookupEnabled} onChange={set('dnsLookupEnabled')} className="accent-sky-500" />
         </Row>
+        <Row label="Automatic port checks" hint="After each scan, checks up to 8 devices a week for common open ports. Helps tell what devices are and finds their web pages">
+          <input type="checkbox" checked={form.autoPortCheck} onChange={set('autoPortCheck')} className="accent-sky-500" />
+        </Row>
         <Row label="Online maker lookup" hint="Sends the first half of unknown MAC addresses to api.macvendors.com">
           <input type="checkbox" checked={form.vendorLookupOnline} onChange={set('vendorLookupOnline')} className="accent-sky-500" />
         </Row>

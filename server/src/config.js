@@ -15,6 +15,8 @@ export const config = {
   pingTimeoutMs: Number(process.env.PING_TIMEOUT_MS) || 800,
   pingConcurrency: Number(process.env.PING_CONCURRENCY) || 32,
   dnsLookupEnabled: process.env.DNS_LOOKUP_ENABLED !== 'false',
+  // After each scan, check a few devices for common open ports (types, web links)
+  autoPortCheck: process.env.AUTO_PORT_CHECK !== 'false',
   // Minutes between automatic scans, starting just after startup. 0 turns them off.
   scanIntervalMinutes: Number(process.env.SCAN_INTERVAL_MINUTES ?? 15),
   // Where devices.json is kept. Empty: devices live in memory only.

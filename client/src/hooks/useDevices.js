@@ -2,29 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../api/client.js';
 import { socket } from '../api/socket.js';
 
-const MAX_HISTORY = 20;
-
 // Centralizes device state: initial REST fetch + live updates over
-// WebSocket, plus a rolling ping-history log per device for the detail view.
+// WebSocket. Each device's history comes from the server (GET /devices/:ip/history).
 export function useDevices() {
   const [devices, setDevices] = useState({}); // keyed by ip
-  const [history, setHistory] = useState({}); // ip -> [{ status, timestamp }]
   const [connected, setConnected] = useState(socket.connected);
   const [scanState, setScanState] = useState({ scanning: false, percent: 0, total: 0, completed: 0 });
   const [stats, setStats] = useState(null);
 
-  const recordHistory = useCallback((device) => {
-    setHistory((prev) => {
-      const existing = prev[device.ip] || [];
-      const entry = { status: device.status, timestamp: device.lastSeen || new Date().toISOString() };
-      return { ...prev, [device.ip]: [...existing, entry].slice(-MAX_HISTORY) };
-    });
-  }, []);
-
   const upsertDevice = useCallback((device) => {
     setDevices((prev) => ({ ...prev, [device.ip]: device }));
-    recordHistory(device);
-  }, [recordHistory]);
+  }, []);
 
   const refreshStats = useCallback(async () => {
     try {
@@ -102,7 +90,6 @@ export function useDevices() {
 
   return {
     devices: Object.values(devices),
-    history,
     connected,
     scanState,
     stats,

@@ -14,7 +14,7 @@ function unifiBadge(unifi) {
   return { label: unifi.lastError || 'Error', colorClass: 'text-offline', dotClass: 'bg-offline' };
 }
 
-export default function StatsBar({ stats, scanState, onScan }) {
+export default function StatsBar({ stats, notApproved = 0, scanState, onScan, onShowNotApproved }) {
   const total = stats?.totalDevices ?? 0;
   const online = stats?.online ?? 0;
   const offline = stats?.offline ?? 0;
@@ -27,6 +27,9 @@ export default function StatsBar({ stats, scanState, onScan }) {
         <Stat label="Devices" value={total} />
         <Stat label="Online" value={online} colorClass="text-online" />
         <Stat label="Offline" value={offline} colorClass="text-offline" />
+        <button type="button" onClick={onShowNotApproved} className="text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" title="Show devices you haven't approved">
+          <Stat label="Not approved" value={notApproved} colorClass={notApproved ? 'text-amber-400 underline' : 'text-slate-100'} />
+        </button>
         <Stat label="Last Scan" value={lastScan} />
         <div className="flex flex-col">
           <span className="text-[10px] uppercase tracking-wide text-slate-500">UniFi</span>

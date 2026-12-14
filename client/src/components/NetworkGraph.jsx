@@ -1,9 +1,40 @@
 import { useEffect, useRef } from 'react';
 import cytoscape from 'cytoscape';
+import { iconUrl } from '../deviceTypes.jsx';
 
 const STATUS_COLORS = { online: '#22c55e', offline: '#ef4444', unknown: '#9ca3af' };
 
-const LAYOUT = { name: 'cose', animate: true, randomize: false, fit: true, padding: 40 };
+const LAYOUT = { name: 'cose', animate: true, randomize: false, fit: true, padding: 40, idealEdgeLength: () => 70, nodeRepulsion: () => 9000 };
+
+// The layout as UniFi sees it: the router, its switches and access points, and each
+// device under the one it's connected through. Without UniFi, a "Network" hub in the middle.
+export function topology(devices) {
+  const router = devices.find((d) => d.unifiRole === 'gateway') || null;
+  const rootId = router ? router.ip : 'hub';
+  const byUnifiId = new Map(devices.filter((d) => d.unifiId).map((d) => [d.unifiId, d]));
+  const parentOf = new Map();
+  for (const d of devices) {
+    if (d === router) continue;
+    const parent = byUnifiId.get(d.uplinkId)?.ip;
+    parentOf.set(d.ip, parent && parent !== d.ip ? parent : rootId);
+  }
+  // UniFi can name two devices as each other's uplink (a switch behind an access point
+  // and back). A loop never reaches the router, so its switch is hung off the router.
+  for (const start of parentOf.keys()) {
+    const seen = [];
+    for (let ip = start; parentOf.has(ip); ip = parentOf.get(ip)) {
+      if (seen.includes(ip)) {
+        const loop = seen.slice(seen.indexOf(ip)).map((x) => devices.find((d) => d.ip === x));
+        const cut = loop.find((d) => d.unifiRole === 'switch') ?? loop[0];
+        parentOf.set(cut.ip, rootId);
+        break;
+      }
+      seen.push(ip);
+    }
+  }
+  const edges = [...parentOf].map(([ip, parent]) => ({ id: `${parent}->${ip}`, source: parent, target: ip }));
+  return { rootId, needsHub: !router, edges };
+}
 
 export default function NetworkGraph({ devices, onSelect }) {
   const containerRef = useRef(null);
@@ -11,50 +42,49 @@ export default function NetworkGraph({ devices, onSelect }) {
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
-  // Initialize the Cytoscape instance once. Devices are as a "gateway" hub
-  // node with a force-directed (cose) layout spreading discovered hosts
-  // around it.
   useEffect(() => {
     if (!containerRef.current) return undefined;
 
     const cy = cytoscape({
       container: containerRef.current,
-      elements: [{ data: { id: 'gateway', label: 'Gateway' }, classes: 'gateway' }],
+      elements: [],
       style: [
         {
           selector: 'node',
           style: {
-            'background-color': (ele) => STATUS_COLORS[ele.data('status')] || STATUS_COLORS.unknown,
+            'background-color': '#0f172a',
+            'background-image': 'data(icon)',
+            'background-width': '58%',
+            'background-height': '58%',
             label: 'data(label)',
             color: '#e2e8f0',
             'font-size': 9,
             'text-valign': 'bottom',
             'text-margin-y': 4,
-            width: 28,
-            height: 28,
-            'border-width': 2,
-            'border-color': '#1e293b',
+            'text-wrap': 'ellipsis',
+            'text-max-width': 90,
+            width: 30,
+            height: 30,
+            'border-width': 3,
+            'border-color': (ele) => STATUS_COLORS[ele.data('status')] || STATUS_COLORS.unknown,
+            'border-style': (ele) => (ele.data('approved') ? 'solid' : 'dashed'),
           },
         },
         {
-          selector: 'node.gateway',
-          style: {
-            'background-color': '#6366f1',
-            width: 42,
-            height: 42,
-            'font-size': 11,
-            'font-weight': 'bold',
-            'border-color': '#4338ca',
-          },
+          selector: 'node.kit',
+          style: { width: 44, height: 44, 'font-size': 11, 'font-weight': 'bold', 'background-color': '#1e1b4b' },
+        },
+        {
+          selector: 'node.hub',
+          style: { 'background-color': '#6366f1', 'border-color': '#4338ca', 'border-style': 'solid', width: 42, height: 42, 'font-size': 11, 'font-weight': 'bold' },
         },
         {
           selector: 'edge',
-          style: {
-            width: 1.5,
-            'line-color': '#334155',
-            'curve-style': 'straight',
-            'target-arrow-shape': 'none',
-          },
+          style: { width: 1.5, 'line-color': '#334155', 'curve-style': 'straight', 'target-arrow-shape': 'none' },
+        },
+        {
+          selector: 'edge.wifi',
+          style: { 'line-style': 'dashed', 'line-dash-pattern': [4, 3] },
         },
       ],
       layout: LAYOUT,
@@ -62,8 +92,6 @@ export default function NetworkGraph({ devices, onSelect }) {
     });
 
     cy.on('tap', 'node', (evt) => {
-      const id = evt.target.id();
-      if (id === 'gateway') return;
       const device = evt.target.data('device');
       if (device) onSelectRef.current(device);
     });
@@ -72,49 +100,79 @@ export default function NetworkGraph({ devices, onSelect }) {
     return () => cy.destroy();
   }, []);
 
-  // Diff the devices list against current graph nodes: add new nodes
-  // (animated in), update status/label on existing ones, and drop any that
-  // are no longer present.
+  // Diff the devices against the graph: add, update and drop nodes and edges,
+  // and lay it out again only when something was added or dropped.
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) return;
 
-    const desiredIds = new Set(devices.map((d) => d.ip));
+    const { needsHub, edges } = topology(devices);
     let structureChanged = false;
 
+    const hub = cy.getElementById('hub');
+    if (needsHub && hub.empty()) {
+      cy.add({ data: { id: 'hub', label: 'Network', icon: iconUrl('router'), approved: true }, classes: 'hub' });
+      structureChanged = true;
+    } else if (!needsHub && hub.nonempty()) {
+      cy.remove(hub);
+      structureChanged = true;
+    }
+
+    const desired = new Set(devices.map((d) => d.ip));
     devices.forEach((device) => {
-      const label = device.name || device.hostname || device.ip;
+      const data = {
+        status: device.status,
+        label: device.displayName || device.ip,
+        icon: iconUrl(device.type),
+        approved: device.approved,
+        device,
+      };
       const existing = cy.getElementById(device.ip);
       if (existing.nonempty()) {
-        existing.data({ status: device.status, label, device });
+        existing.data(data);
+        existing.classes(device.unifiRole ? 'kit' : '');
       } else {
         structureChanged = true;
-        cy.add([
-          { data: { id: device.ip, label, status: device.status, device }, classes: 'device' },
-          { data: { id: `gateway-${device.ip}`, source: 'gateway', target: device.ip } },
-        ]);
+        cy.add({ data: { id: device.ip, ...data }, classes: device.unifiRole ? 'kit' : '' });
         const node = cy.getElementById(device.ip);
         node.style('opacity', 0);
         node.animate({ style: { opacity: 1 } }, { duration: 500 });
       }
     });
-
     cy.nodes().forEach((node) => {
-      if (node.id() !== 'gateway' && !desiredIds.has(node.id())) {
+      if (node.id() !== 'hub' && !desired.has(node.id())) {
         structureChanged = true;
         cy.remove(node);
       }
     });
 
-    if (structureChanged) {
-      cy.layout(LAYOUT).run();
+    const wanted = new Map(edges.map((e) => [e.id, e]));
+    cy.edges().forEach((edge) => {
+      if (!wanted.has(edge.id())) {
+        structureChanged = true;
+        cy.remove(edge);
+      }
+    });
+    const byIp = new Map(devices.map((d) => [d.ip, d]));
+    for (const e of wanted.values()) {
+      if (cy.getElementById(e.id).empty()) {
+        structureChanged = true;
+        cy.add({ data: e, classes: byIp.get(e.target)?.connectionType === 'wireless' ? 'wifi' : '' });
+      }
     }
+
+    if (structureChanged) cy.layout(LAYOUT).run();
   }, [devices]);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-[60vh] sm:h-[70vh] rounded-md border border-slate-800 bg-slate-950"
-    />
+    <figure>
+      <div
+        ref={containerRef}
+        className="w-full h-[60vh] sm:h-[70vh] rounded-md border border-slate-800 bg-slate-950"
+      />
+      <figcaption className="mt-2 text-xs text-slate-500">
+        Green ring: online. Red ring: offline. Dashed ring: not approved. Dashed line: Wi-Fi. Larger circles are UniFi’s router, switches and access points.
+      </figcaption>
+    </figure>
   );
 }

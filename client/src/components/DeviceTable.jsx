@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { TYPES, TypeIcon } from '../deviceTypes.jsx';
 
 const STATUS_STYLES = {
   online: 'bg-online/20 text-online border border-online/40',
@@ -7,13 +8,23 @@ const STATUS_STYLES = {
 };
 
 const COLUMNS = [
+  { key: 'displayName', label: 'Name' },
+  { key: 'type', label: 'Type' },
   { key: 'ip', label: 'IP Address' },
   { key: 'mac', label: 'MAC Address' },
-  { key: 'hostname', label: 'Name' },
   { key: 'vendor', label: 'Vendor' },
   { key: 'status', label: 'Status' },
+  { key: 'rtt', label: 'Reply' },
   { key: 'lastSeen', label: 'Last Seen' },
 ];
+
+// IP addresses sort by number (192.168.1.2 before 192.168.1.10), reply times as numbers, the rest as text
+function sortValue(d, key) {
+  if (key === 'ip') return (d.ip || '').split('.').map((n) => n.padStart(3, '0')).join('.');
+  if (key === 'rtt') return d.rtt ?? Infinity;
+  if (key === 'type') return TYPES[d.type] || '';
+  return (d[key] || '').toString().toLowerCase();
+}
 
 export default function DeviceTable({ devices, onSelect }) {
   const [sortKey, setSortKey] = useState('ip');
@@ -22,12 +33,8 @@ export default function DeviceTable({ devices, onSelect }) {
   const sorted = useMemo(() => {
     const copy = [...devices];
     copy.sort((a, b) => {
-      // IP addresses sort by number (192.168.1.2 before 192.168.1.10), the rest as text
-      const key = (d) => (sortKey === 'ip'
-        ? (d.ip || '').split('.').map((n) => n.padStart(3, '0')).join('.')
-        : ((sortKey === 'hostname' ? d.name || d.hostname : d[sortKey]) || '').toString().toLowerCase());
-      const av = key(a);
-      const bv = key(b);
+      const av = sortValue(a, sortKey);
+      const bv = sortValue(b, sortKey);
       if (av < bv) return sortAsc ? -1 : 1;
       if (av > bv) return sortAsc ? 1 : -1;
       return 0;
@@ -66,14 +73,25 @@ export default function DeviceTable({ devices, onSelect }) {
               onClick={() => onSelect(d)}
               className="cursor-pointer hover:bg-slate-800/60 transition-colors"
             >
+              <td className="px-3 py-2">
+                <span className="flex items-center gap-2">
+                  {d.displayName || '—'}
+                  {!d.approved && <span className="rounded border border-amber-500/40 px-1.5 text-[11px] text-amber-400 whitespace-nowrap">not approved</span>}
+                </span>
+              </td>
+              <td className="px-3 py-2 text-slate-400">
+                <span className="flex items-center gap-2 whitespace-nowrap"><TypeIcon type={d.type} />{TYPES[d.type] || TYPES.other}</span>
+              </td>
               <td className="px-3 py-2 font-mono">{d.ip}</td>
               <td className="px-3 py-2 font-mono text-slate-400">{d.mac || '—'}</td>
-              <td className="px-3 py-2">{d.name || d.hostname || '—'}</td>
               <td className="px-3 py-2 text-slate-400">{d.vendor || '—'}</td>
               <td className="px-3 py-2">
                 <span className={`px-2 py-0.5 rounded-full text-xs capitalize ${STATUS_STYLES[d.status] || STATUS_STYLES.unknown}`}>
                   {d.status || 'unknown'}
                 </span>
+              </td>
+              <td className={`px-3 py-2 whitespace-nowrap ${d.slow ? 'text-amber-400' : 'text-slate-400'}`}>
+                {d.rtt === null || d.rtt === undefined || d.status === 'offline' ? '—' :`${d.rtt < 1 ? '<1' : Math.round(d.rtt)} ms${d.slow ? ', slow' : ''}`}
               </td>
               <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
                 {d.lastSeen ? new Date(d.lastSeen).toLocaleTimeString() : '—'}
@@ -83,7 +101,7 @@ export default function DeviceTable({ devices, onSelect }) {
           {sorted.length === 0 && (
             <tr>
               <td colSpan={COLUMNS.length} className="px-3 py-8 text-center text-slate-500">
-                No devices found yet. Run a scan to get started.
+                No devices match. Run a scan, or change the filters.
               </td>
             </tr>
           )}

@@ -51,8 +51,24 @@ test('a name and notes follow the device to a new IP, and clear when empty', () 
   const { device } = deviceStore.upsert({ ip: '10.0.0.21', mac: 'AA:BB:CC:00:00:20', status: 'online' });
   assert.equal(device.name, 'Kitchen Pi');
   assert.equal(deviceStore.getAll().find((d) => d.ip === '10.0.0.21').notes, 'shelf');
-  deviceStore.setLabel('10.0.0.20', {});
+  deviceStore.setLabel('10.0.0.20', { watch: true }); // only what's sent changes
+  assert.equal(deviceStore.get('10.0.0.21').name, 'Kitchen Pi');
+  deviceStore.setLabel('10.0.0.20', { name: '', notes: '', watch: false });
   assert.equal(deviceStore.get('10.0.0.21').name, undefined);
+  assert.equal(deviceStore.labels['AA:BB:CC:00:00:20'], undefined);
+});
+
+test('approve all, a type set by hand, and the best name', () => {
+  deviceStore.upsert({ ip: '10.0.0.40', mac: 'AA:BB:CC:00:00:40', status: 'online', hostname: 'printer.lan', services: ['_ipp'] });
+  assert.equal(deviceStore.get('10.0.0.40').type, 'printer');
+  assert.equal(deviceStore.get('10.0.0.40').approved, false);
+  assert.ok(deviceStore.approveAll() >= 1);
+  assert.equal(deviceStore.get('10.0.0.40').approved, true);
+  deviceStore.setLabel('10.0.0.40', { type: 'camera' });
+  assert.equal(deviceStore.get('10.0.0.40').type, 'camera');
+  assert.equal(deviceStore.get('10.0.0.40').guessedType, 'printer');
+  deviceStore.patch('10.0.0.40', { discoveredName: 'Office printer' });
+  assert.equal(deviceStore.get('10.0.0.40').displayName, 'Office printer');
 });
 
 test('a missed MAC neither drops the known one nor alerts twice', () => {

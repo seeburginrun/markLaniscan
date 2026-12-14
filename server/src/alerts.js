@@ -30,6 +30,10 @@ export async function alertOffline(devices) {
   for (const d of devices) await send('device_offline', 'Device offline', `${nameOf(d)} (${d.ip}) has stopped answering.`, d);
 }
 
+export async function alertConflicts(conflicts) {
+  for (const c of conflicts) await send(c.kind, 'Network conflict', c.message, c);
+}
+
 export async function alertBackOnline(devices) {
   for (const d of devices) await send('device_online', 'Device back online', `${nameOf(d)} (${d.ip}) is back.`, d);
 }

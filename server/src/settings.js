@@ -40,6 +40,7 @@ const FIELDS = {
   pingTimeoutMs: { get: () => config.pingTimeoutMs, set: (v) => { config.pingTimeoutMs = v; }, check: int(100, 10000) },
   pingConcurrency: { get: () => config.pingConcurrency, set: (v) => { config.pingConcurrency = v; }, check: int(1, 256) },
   dnsLookupEnabled: { get: () => config.dnsLookupEnabled, set: (v) => { config.dnsLookupEnabled = v; }, check: bool },
+  autoPortCheck: { get: () => config.autoPortCheck, set: (v) => { config.autoPortCheck = v; }, check: bool },
   vendorLookupOnline: { get: () => config.vendorLookup.online, set: (v) => { config.vendorLookup.online = v; }, check: bool },
   alertWebhookUrl: {
     secret: true,
@@ -57,7 +58,7 @@ const FIELDS = {
 
 const LABELS = {
   scanRange: 'Scan range', scanIntervalMinutes: 'Scan every', pingTimeoutMs: 'Ping timeout', pingConcurrency: 'Pings at once',
-  dnsLookupEnabled: 'Hostname lookups', vendorLookupOnline: 'Online maker lookup', alertWebhookUrl: 'Alert URL',
+  dnsLookupEnabled: 'Hostname lookups', autoPortCheck: 'Automatic port checks', vendorLookupOnline: 'Online maker lookup', alertWebhookUrl: 'Alert URL',
   unifiEnabled: 'UniFi', unifiHost: 'UniFi address', unifiPort: 'UniFi port', unifiApiKey: 'UniFi API key',
   unifiSiteId: 'UniFi site', unifiVerifySsl: 'UniFi certificate check',
 };

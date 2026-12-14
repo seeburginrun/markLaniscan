@@ -1,40 +1,61 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiClient } from '../api/client.js';
+import { TYPES, TypeIcon } from '../deviceTypes.jsx';
 
 const STATUS_COLORS = { online: 'text-online', offline: 'text-offline', unknown: 'text-slate-400' };
 const BUTTON = 'rounded border border-slate-600 hover:bg-slate-800 disabled:opacity-60 px-3 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
+const FIELD = 'w-full rounded bg-slate-800 border border-slate-700 px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
+const CHECK = 'accent-sky-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
 
-// Your own name, notes and offline watch for the device, saved on the server.
+const when = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
+const ms = (rtt) => (rtt === null || rtt === undefined ? '—' : `${rtt < 1 ? '<1' : Math.round(rtt)} ms`);
+
+// What you set on the device, saved on the server: name, notes, type, watch and approval.
 function LabelForm({ device }) {
-  const [name, setName] = useState(device.name || '');
-  const [notes, setNotes] = useState(device.notes || '');
-  const [watch, setWatch] = useState(Boolean(device.watch));
+  const [form, setForm] = useState({
+    name: device.name || '',
+    notes: device.notes || '',
+    type: device.type !== device.guessedType ? device.type : '',
+    watch: Boolean(device.watch),
+    approved: Boolean(device.approved),
+  });
   const [state, setState] = useState({ busy: false, text: '', error: false });
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
   async function save(event) {
     event.preventDefault();
     setState({ busy: true, text: 'Saving…', error: false });
     try {
-      await apiClient.put(`/devices/${encodeURIComponent(device.ip)}/label`, { name, notes, watch });
+      await apiClient.put(`/devices/${encodeURIComponent(device.ip)}/label`, form);
       setState({ busy: false, text: 'Saved.', error: false });
     } catch (error) {
       setState({ busy: false, text: error.response?.data?.message || 'Not saved.', error: true });
     }
   }
 
-  const field = 'w-full rounded bg-slate-800 border border-slate-700 px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
   return (
     <form onSubmit={save} className="space-y-2 mb-4">
       <label className="block text-sm">
         <span className="text-slate-500">Name</span>
-        <input className={field} value={name} maxLength={60} placeholder={device.hostname || 'Such as Kitchen Pi'} onChange={(e) => setName(e.target.value)} />
+        <input className={FIELD} value={form.name} maxLength={60} placeholder={device.displayName || 'Such as Kitchen Pi'} onChange={set('name')} />
+      </label>
+      <label className="block text-sm">
+        <span className="text-slate-500">Type</span>
+        <select className={FIELD} value={form.type} onChange={set('type')}>
+          <option value="">{`Guessed: ${TYPES[device.guessedType] || TYPES.other}`}</option>
+          {Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
       </label>
       <label className="block text-sm">
         <span className="text-slate-500">Notes</span>
-        <textarea className={field} rows={2} value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+        <textarea className={FIELD} rows={2} value={form.notes} maxLength={500} onChange={set('notes')} />
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={watch} onChange={(e) => setWatch(e.target.checked)} className="accent-sky-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" />
+        <input type="checkbox" checked={form.approved} onChange={set('approved')} className={CHECK} />
+        <span>Approved: I know this device</span>
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={form.watch} onChange={set('watch')} className={CHECK} />
         <span>Alert me when it goes offline or comes back</span>
       </label>
       <div className="flex items-center gap-3">
@@ -47,20 +68,22 @@ function LabelForm({ device }) {
   );
 }
 
-// Wake-on-LAN, and a check for common open ports.
+// Wake-on-LAN, and a check for common open ports with links to any web pages.
 function Tools({ device }) {
   const [state, setState] = useState({ busy: false, text: '', error: false });
 
   async function run(path, working, done) {
     setState({ busy: true, text: working, error: false });
     try {
-      await apiClient.post(`/devices/${encodeURIComponent(device.ip)}/${path}`, null, { timeout: 30000 });
+      await apiClient.post(`/devices/${encodeURIComponent(device.ip)}/${path}`, null, { timeout: 60000 });
       setState({ busy: false, text: done, error: false });
     } catch (error) {
       setState({ busy: false, text: error.response?.data?.message || 'That didn’t work.', error: true });
     }
   }
 
+  const web = device.ports?.filter((p) => p.url) ?? [];
+  const other = device.ports?.filter((p) => !p.url) ?? [];
   return (
     <div className="mb-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -74,84 +97,155 @@ function Tools({ device }) {
         </button>
         <span role="status" className={`text-sm ${state.error ? 'text-offline' : 'text-slate-400'}`}>{state.text}</span>
       </div>
+      {web.length > 0 && (
+        <ul className="mt-2 space-y-1 text-sm">
+          {web.map((p) => (
+            <li key={p.port}>
+              <a href={p.url} target="_blank" rel="noreferrer" className="text-sky-400 underline hover:text-sky-300 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
+                {p.title || p.service}
+              </a>{' '}
+              <span className="text-slate-500 font-mono text-xs">{p.url}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {device.portsCheckedAt && (
         <p className="mt-2 text-sm">
-          {device.ports?.length ? device.ports.map((p) => `${p.port} ${p.service}`).join(', ') : 'No common ports open.'}{' '}
-          <span className="text-slate-500">(checked {new Date(device.portsCheckedAt).toLocaleString()})</span>
+          {device.ports?.length ? `Open: ${[...web, ...other].map((p) => `${p.port} ${p.service}`).join(', ')}` : 'No common ports open.'}{' '}
+          <span className="text-slate-500">(checked {when(device.portsCheckedAt)})</span>
         </p>
       )}
     </div>
   );
 }
 
-export default function DeviceDetailModal({ device, history, onClose }) {
+// A week as 168 hourly blocks: green all online, red all offline, amber some of each.
+function Timeline({ points }) {
+  const now = Date.now() / 1000;
+  const hours = Array.from({ length: 168 }, () => [0, 0]);
+  for (const [t, up] of points) {
+    const i = 167 - Math.floor((now - t) / 3600);
+    if (i >= 0 && i < 168) hours[i][up ? 0 : 1] += 1;
+  }
+  const colour = ([on, off]) => (on + off === 0 ? '#1e293b' : off === 0 ? '#22c55e' : on === 0 ? '#ef4444' : '#f59e0b');
+  return (
+    <figure>
+      <svg viewBox="0 0 168 8" preserveAspectRatio="none" className="w-full h-4 rounded" role="img" aria-label="Online over the last 7 days">
+        {hours.map((h, i) => <rect key={i} x={i} y="0" width="1.02" height="8" fill={colour(h)} />)}
+      </svg>
+      <figcaption className="flex justify-between text-xs text-slate-500 mt-1"><span>7 days ago</span><span>now</span></figcaption>
+    </figure>
+  );
+}
+
+// Reply times of the last 48 answers
+function ReplyChart({ points }) {
+  const times = points.filter((p) => p[1] && p[2] !== null).slice(-48).map((p) => p[2]);
+  if (times.length < 2) return null;
+  const max = Math.max(...times, 1);
+  const line = times.map((v, i) => `${(i / (times.length - 1)) * 100},${24 - (v / max) * 22}`).join(' ');
+  return (
+    <figure className="mt-2">
+      <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="w-full h-10" role="img" aria-label={`Reply times, up to ${Math.round(max)} ms`}>
+        <polyline points={line} fill="none" stroke="#38bdf8" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <figcaption className="text-xs text-slate-500">Reply time, last {times.length} answers (highest {ms(max)})</figcaption>
+    </figure>
+  );
+}
+
+function HistoryPanel({ device }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let live = true;
+    apiClient.get(`/devices/${encodeURIComponent(device.ip)}/history`)
+      .then(({ data: d }) => live && setData(d))
+      .catch(() => live && setData({ points: [] }));
+    return () => { live = false; };
+  }, [device.ip, device.lastSeen, device.status]);
+
+  if (!data) return <p className="text-sm text-slate-500">Loading history…</p>;
+  if (!data.points.length) return <p className="text-sm text-slate-500">No history yet: it builds up with each scan.</p>;
+  const pct = (v) => (v === null ? '—' : `${v}%`);
+  return (
+    <div>
+      <dl className="grid grid-cols-3 gap-2 text-sm mb-3">
+        <div><dt className="text-slate-500 text-xs">Online, 24 hours</dt><dd>{pct(data.uptime24h)}</dd></div>
+        <div><dt className="text-slate-500 text-xs">Online, 7 days</dt><dd>{pct(data.uptime7d)}</dd></div>
+        <div>
+          <dt className="text-slate-500 text-xs">Reply time</dt>
+          <dd className={data.slow ? 'text-amber-400' : ''}>{ms(data.rtt)}{data.slow ? ', slow' : ''}</dd>
+        </div>
+      </dl>
+      <Timeline points={data.points} />
+      <ReplyChart points={data.points} />
+    </div>
+  );
+}
+
+export default function DeviceDetailModal({ device, uplink, onClose }) {
+  useEffect(() => {
+    if (!device) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [device, onClose]);
+
   if (!device) return null;
-  const pingHistory = history?.[device.ip] || [];
+  const rows = [
+    ['Type', TYPES[device.type] || TYPES.other],
+    ['Hostname', device.hostname],
+    ['Announces as', [device.discoveredName, device.mdnsHost && `${device.mdnsHost}.local`, device.netbiosName].filter(Boolean).join(', ')],
+    ['Model', [device.manufacturer, device.model].filter(Boolean).join(' ')],
+    ['MAC', device.mac, 'font-mono'],
+    ['Vendor', device.vendor],
+    ['First seen', device.firstSeen && when(device.firstSeen)],
+    ['Last seen', device.lastSeen && when(device.lastSeen)],
+    ['Source', device.source === 'unifi' ? 'UniFi' : 'Ping and ARP'],
+    ['Connected through', uplink && `${uplink.displayName || uplink.ip}${device.connectionType ? ` (${device.connectionType === 'wired' ? 'cable' : 'Wi-Fi'})` : ''}`],
+    ['Network', device.network],
+  ].filter(([, value]) => value);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onClick={onClose}>
       <div
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-lg bg-slate-900 border border-slate-700 shadow-xl p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-label={device.displayName || device.ip}
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg bg-slate-900 border border-slate-700 shadow-xl p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold">{device.name || <span className="font-mono">{device.ip}</span>}</h2>
-            {device.name && <p className="text-sm font-mono text-slate-400">{device.ip}</p>}
-            <p className={`text-sm capitalize ${STATUS_COLORS[device.status] || STATUS_COLORS.unknown}`}>
-              {device.status || 'unknown'}
-            </p>
+          <div className="flex items-start gap-3">
+            <TypeIcon type={device.type} className="h-7 w-7 mt-0.5 text-slate-300" />
+            <div>
+              <h2 className="text-lg font-semibold">{device.displayName || <span className="font-mono">{device.ip}</span>}</h2>
+              {device.displayName && <p className="text-sm font-mono text-slate-400">{device.ip}</p>}
+              <p className={`text-sm capitalize ${STATUS_COLORS[device.status] || STATUS_COLORS.unknown}`}>
+                {device.status || 'unknown'}
+                {!device.approved && <span className="normal-case text-amber-400">, not approved</span>}
+              </p>
+            </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-100 text-xl leading-none">
+          <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-100 text-xl leading-none rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
             ×
           </button>
         </div>
 
-        <LabelForm key={device.ip} device={device} />
+        <LabelForm key={`label-${device.ip}-${device.mac}`} device={device} />
         <Tools key={`tools-${device.ip}`} device={device} />
 
         <dl className="grid grid-cols-3 gap-y-2 text-sm mb-4">
-          <dt className="text-slate-500">Hostname</dt>
-          <dd className="col-span-2">{device.hostname || 'Unknown'}</dd>
-          <dt className="text-slate-500">MAC</dt>
-          <dd className="col-span-2 font-mono">{device.mac || 'Unknown'}</dd>
-          <dt className="text-slate-500">Vendor</dt>
-          <dd className="col-span-2">{device.vendor || 'Unknown'}</dd>
-          <dt className="text-slate-500">Last Seen</dt>
-          <dd className="col-span-2">{device.lastSeen ? new Date(device.lastSeen).toLocaleString() : '—'}</dd>
-          <dt className="text-slate-500">Source</dt>
-          <dd className="col-span-2 capitalize">{device.source === 'unifi' ? 'UniFi Controller' : device.source || 'Ping/ARP'}</dd>
-          {device.connectionType && (
-            <>
-              <dt className="text-slate-500">Connection</dt>
-              <dd className="col-span-2 capitalize">{device.connectionType}</dd>
-            </>
-          )}
-          {device.network && (
-            <>
-              <dt className="text-slate-500">Network</dt>
-              <dd className="col-span-2">{device.network}</dd>
-            </>
-          )}
+          {rows.map(([label, value, cls]) => (
+            <div key={label} className="contents">
+              <dt className="text-slate-500">{label}</dt>
+              <dd className={`col-span-2 break-words ${cls || ''}`}>{value}</dd>
+            </div>
+          ))}
         </dl>
 
-        <div>
-          <h3 className="text-xs uppercase tracking-wide text-slate-500 mb-2">Ping History</h3>
-          {pingHistory.length === 0 ? (
-            <p className="text-sm text-slate-500">No history yet — run another scan.</p>
-          ) : (
-            <ul className="space-y-1 max-h-40 overflow-y-auto text-sm">
-              {[...pingHistory].reverse().map((entry, idx) => (
-                <li key={idx} className="flex items-center justify-between">
-                  <span className={`capitalize ${STATUS_COLORS[entry.status] || STATUS_COLORS.unknown}`}>
-                    {entry.status}
-                  </span>
-                  <span className="text-slate-500">{new Date(entry.timestamp).toLocaleTimeString()}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <h3 className="text-sm font-semibold text-slate-300 mb-2">History</h3>
+        <HistoryPanel device={device} />
       </div>
     </div>
   );

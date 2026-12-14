@@ -10,8 +10,11 @@ import { wake } from '../wake.js';
 import { publicSettings, updateSettings, resetSettings, SettingsError } from '../settings.js';
 import { scheduleScans } from '../scanner/schedule.js';
 import { resetUnifi } from '../integrations/unifiSource.js';
+import { history } from '../history.js';
+import { TYPES } from '../deviceType.js';
 
-const CSV_COLUMNS = ['ip', 'mac', 'name', 'hostname', 'vendor', 'status', 'lastSeen', 'source', 'connectionType', 'network', 'ports', 'notes'];
+const CSV_COLUMNS = ['ip', 'mac', 'displayName', 'name', 'hostname', 'type', 'approved', 'vendor', 'model', 'status', 'firstSeen', 'lastSeen',
+  'rtt', 'source', 'connectionType', 'network', 'ports', 'notes'];
 
 // One CSV cell. A leading = + - @ is quoted away, so a spreadsheet can't run a hostname as a formula.
 export function csvCell(value) {
@@ -53,18 +56,47 @@ export function createApiRouter(io) {
     res.type('text/csv').attachment('marklaniscan-devices.csv').send([CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n');
   });
 
-  // PUT /api/devices/:ip/label - your own name, notes and offline watch for a
-  // device. All empty clears them. They follow the device's MAC address.
+  // PUT /api/devices/:ip/label - what you set on a device: name, notes, watch,
+  // approved and type. Only the fields sent change. They follow the device's MAC address.
   router.put('/devices/:ip/label', (req, res) => {
-    const { name = '', notes = '', watch = false } = req.body ?? {};
-    if (typeof name !== 'string' || typeof notes !== 'string' || typeof watch !== 'boolean' || name.length > 60 || notes.length > 500) {
-      return res.status(400).json({ status: 'error', message: 'Name up to 60 characters, notes up to 500' });
+    const body = req.body ?? {};
+    const changes = {};
+    const bad = (message) => res.status(400).json({ status: 'error', message });
+    for (const [key, max] of [['name', 60], ['notes', 500]]) {
+      if (!(key in body)) continue;
+      if (typeof body[key] !== 'string' || body[key].length > max) return bad(`${key === 'name' ? 'Name' : 'Notes'}: up to ${max} characters`);
+      changes[key] = body[key].trim();
     }
-    const device = deviceStore.setLabel(req.params.ip, { name: name.trim(), notes: notes.trim(), watch });
+    for (const key of ['watch', 'approved']) {
+      if (!(key in body)) continue;
+      if (typeof body[key] !== 'boolean') return bad(`${key}: true or false`);
+      changes[key] = body[key];
+    }
+    if ('type' in body) {
+      // '' goes back to the guessed type
+      if (body.type !== '' && !TYPES[body.type]) return bad(`type: one of ${Object.keys(TYPES).join(', ')}, or empty`);
+      changes.type = body.type;
+    }
+    const device = deviceStore.setLabel(req.params.ip, changes);
     if (!device) return res.status(404).json({ status: 'error', message: 'No such device' });
     saveQuietly();
     io.emit('device:updated', device);
     res.json({ device });
+  });
+
+  // POST /api/devices/approve-all - approves every device known now
+  router.post('/devices/approve-all', (req, res) => {
+    const approved = deviceStore.approveAll();
+    saveQuietly();
+    io.emit('device:snapshot', deviceStore.getAll());
+    res.json({ approved });
+  });
+
+  // GET /api/devices/:ip/history - a week of scans: uptime, reply times, first seen
+  router.get('/devices/:ip/history', (req, res) => {
+    const device = deviceStore.get(req.params.ip);
+    if (!device) return res.status(404).json({ status: 'error', message: 'No such device' });
+    res.json({ firstSeen: device.firstSeen ?? null, ...history.summary(device.mac || device.ip) });
   });
 
   // POST /api/devices/:ip/wake - a Wake-on-LAN packet to the device's MAC

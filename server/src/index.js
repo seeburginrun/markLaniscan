@@ -11,6 +11,7 @@ import { createAuth, sameSiteOnly } from './auth.js';
 import { createApiRouter } from './routes/api.js';
 import { registerSocketHandlers } from './sockets/socket.js';
 import { deviceStore } from './deviceStore.js';
+import { history } from './history.js';
 import { runScan } from './scanner/scan.js';
 import { scheduleScans } from './scanner/schedule.js';
 import { loadSettings } from './settings.js';
@@ -23,6 +24,12 @@ if (config.dataDir) {
     // A damaged file mustn't stop startup: keep it for a look, start empty
     fs.renameSync(deviceStore.file, `${deviceStore.file}.bad`);
     logger.error(`Couldn't read devices.json (${error.message}): moved it to devices.json.bad and started empty`);
+  }
+  try {
+    history.load(config.dataDir);
+  } catch (error) {
+    // Only charts are lost: start a fresh history
+    logger.error(`Couldn't read history.json (${error.message}): starting a new one`);
   }
 }
 loadSettings();

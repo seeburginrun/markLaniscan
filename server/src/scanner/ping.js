@@ -11,16 +11,24 @@ function buildCommand(ipAddress, timeoutMs) {
   return `ping -c 1 -W ${timeoutSec} ${ipAddress}`;
 }
 
-export function pingHost(ipAddress, timeoutMs = 800) {
+// The reply time in ms from ping's output ("time=1.23 ms", Windows' "time<1ms"), or null
+export function parseReplyTime(output) {
+  const text = output.toLowerCase();
+  if (!text.includes('ttl=') && !text.includes('ttl ')) return null;
+  const m = text.match(/time([=<])\s*([\d.]+)\s*ms/);
+  if (!m) return 0.5; // answered, but no time printed
+  return m[1] === '<' ? Number(m[2]) / 2 : Number(m[2]);
+}
+
+// Pings once: the reply time in ms, or null when there's no answer.
+export function pingTime(ipAddress, timeoutMs = 800) {
   return new Promise((resolve) => {
-    const command = buildCommand(ipAddress, timeoutMs);
-    exec(command, { timeout: timeoutMs + 1000 }, (error, stdout) => {
-      if (error || !stdout) {
-        resolve(false);
-        return;
-      }
-      const output = stdout.toLowerCase();
-      resolve(output.includes('ttl=') || output.includes('ttl '));
+    exec(buildCommand(ipAddress, timeoutMs), { timeout: timeoutMs + 1000 }, (error, stdout) => {
+      resolve(error || !stdout ? null : parseReplyTime(stdout));
     });
   });
+}
+
+export async function pingHost(ipAddress, timeoutMs = 800) {
+  return (await pingTime(ipAddress, timeoutMs)) !== null;
 }

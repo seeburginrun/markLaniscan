@@ -45,10 +45,38 @@ async function resolveSiteId() {
   return cachedSiteId;
 }
 
+// Every page of a list: the API gives 25 at a time unless asked for more
+async function fetchAll(path) {
+  const all = [];
+  for (let offset = 0; offset < 5000;) {
+    const { data } = await getClient().get(path, { params: { offset, limit: 200 } });
+    const page = data?.data ?? data ?? [];
+    if (!Array.isArray(page)) break;
+    all.push(...page);
+    offset += page.length;
+    if (!page.length || page.length < 200 || (data?.totalCount && offset >= data.totalCount)) break;
+  }
+  return all;
+}
+
 export async function fetchUnifiClients() {
   const siteId = await resolveSiteId();
-  const { data } = await getClient().get(`/sites/${siteId}/clients`);
-  return data?.data ?? data ?? [];
+  return fetchAll(`/sites/${siteId}/clients`);
+}
+
+// UniFi's own kit (gateway, switches, access points), each with what it's plugged into.
+// The list has no uplinks, so each device's details are fetched too.
+export async function fetchUnifiInfrastructure() {
+  const siteId = await resolveSiteId();
+  const list = await fetchAll(`/sites/${siteId}/devices`);
+  return Promise.all(list.map(async (device) => {
+    try {
+      const { data } = await getClient().get(`/sites/${siteId}/devices/${device.id}`);
+      return { ...device, uplinkDeviceId: data?.uplink?.deviceId ?? null };
+    } catch {
+      return { ...device, uplinkDeviceId: null };
+    }
+  }));
 }
 
 // Forgets the connection, so the next request uses changed settings.

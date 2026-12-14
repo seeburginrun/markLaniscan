@@ -5,9 +5,10 @@
 > in production.
 
 markLaniscan finds the devices on your home network and shows them as a live map and a list:
-each device's IP address, MAC address, hostname and maker, and whether it's online. It pings
-every address in a range you choose, reads your network's neighbour table and, if you run a
-UniFi gateway, asks it for its client list too.
+each device's name, type, IP address, MAC address and maker, whether it's online, and a week of
+its history. It pings every address in a range you choose, reads your network's neighbour table,
+listens for the names devices announce (Bonjour, UPnP and Windows names) and, if you run a UniFi
+gateway, asks it for its clients and how they're connected.
 
 ![The network map, with made-up devices](docs/network-map.png)
 
@@ -21,7 +22,7 @@ UniFi gateway, asks it for its client list too.
 |---|---|
 | Server | Node.js 22, [Express](https://expressjs.com/) and [Socket.IO](https://socket.io/) |
 | Dashboard | [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/) and [Cytoscape.js](https://js.cytoscape.org/) for the map |
-| Scanning | The system's `ping`, and `arp -a` or `ip neigh show` for MAC addresses. No root, no packet-capture drivers |
+| Scanning | The system's `ping`, and `arp -a` or `ip neigh show` for MAC addresses. mDNS, SSDP and NetBIOS queries for names, written for markLaniscan. No root, no packet-capture drivers |
 | UniFi (optional) | The UniFi OS console's local Integrations API |
 
 ## Install on Unraid
@@ -50,21 +51,50 @@ docker run -d --name marklaniscan --network host --restart unless-stopped \
 
 - markLaniscan scans a few seconds after it starts, then every 15 minutes. Click **Scan Now** to
   scan straight away. Devices appear as they're found, and the bar shows progress.
-- **Network Map** draws every device around your gateway: green is online, red offline.
-- **Device List** shows the details. Click a column heading to sort by it.
-- Type in **Search** to filter by IP address, hostname, name or notes.
+- **Network Map** draws each device with an icon for its type. With UniFi, it follows your real
+  layout: the router, then its switches and access points, then each device under the one it's
+  connected through (a dashed line is Wi-Fi). Without UniFi, devices sit around one hub. A green
+  ring is online, red offline, and a dashed ring means you haven't approved the device.
+- **Device List** shows the details, including each device's reply time. Slow replies (over 150 ms)
+  show in amber. Click a column heading to sort by it.
+- Filter by **type**, by **approval**, or type in **Search** (IP or MAC address, name, maker,
+  model or notes).
 - **Export CSV** downloads the device list for a spreadsheet.
-- Click a device for its details and its recent online history. There you can:
-  - give it a **Name** and **Notes**. The name replaces the hostname in the map and the list, and
-    both follow the device's MAC address if its IP address changes
+- Click a device for its details: what it announces itself as, its model, what it's connected
+  through, and a week of history (time online over 24 hours and 7 days, an hour-by-hour strip
+  and its reply times). There you can:
+  - give it a **Name** and **Notes**, and change its **Type** if the guess is wrong. These follow
+    the device's MAC address if its IP address changes
+  - tick **Approved** once you know what it is. Not approved devices are marked in the list and
+    the map, and **Not approved** in the bar shows only them. **Approve all** approves everything
+    you have now, so only newcomers stand out
   - tick **Alert me when it goes offline or comes back**. It counts as offline after missing 2
     scans in a row, so one dropped ping doesn't set off an alert
   - click **Wake** to send it a Wake-on-LAN packet, if it has a MAC address and Wake-on-LAN is on
   - click **Check ports** to see which common services it answers on, such as SSH, a web page,
-    file sharing, a printer or Home Assistant. That's a plain connection attempt to 19 ports
+    file sharing, a printer or Home Assistant. That's a plain connection attempt to 19 ports.
+    Web pages it finds are listed by their title, as links
+- After each scan, markLaniscan checks up to 8 devices for open ports by itself, until every
+  device has had a check that week. The ports help it guess what a device is. Turn this off on
+  the **Settings** page or with `AUTO_PORT_CHECK=false`.
 
-markLaniscan saves its devices to `devices.json` in its data folder (`/data` in the container) after
-each scan, so the list survives a restart or an update.
+> [!WARNING]
+> A port check is a small port scan: markLaniscan tries to connect to 19 ports on the device.
+> Firewalls and intrusion detection, such as UniFi's Threat Management or CrowdSec, can flag it
+> and block markLaniscan's address. Allow that address there before you check ports, or turn
+> automatic port checks off. Only check devices on a network you own or may test.
+- If the last scan found a network conflict, a warning above the list explains it. See
+  [Alerts](#alerts).
+
+![A device's details: its links, connection and a week of history, with made-up data](docs/device-details.png)
+
+How it names a device, first match first: the name you gave it, its UniFi name, the name it
+announces (Bonjour/mDNS, UPnP), its DNS hostname, then its Windows (NetBIOS) name. It guesses the
+type from the services it announces, its open ports, maker, model and name.
+
+markLaniscan saves its devices to `devices.json`, and a week of each device's scans to
+`history.json`, in its data folder (`/data` in the container) after each scan, so both survive a
+restart or an update.
 
 ## Alerts
 
@@ -76,6 +106,12 @@ message there:
 | `new_device` | A device it has never seen joins your network: a new MAC address, or a new IP address for a device without one. The first scan learns what's already there and sends nothing |
 | `device_offline` | A device you watch misses 2 scans in a row |
 | `device_online` | A device you watch answers again after that |
+| `ip_conflict` | UniFi and markLaniscan's neighbour table give one IP address two different MAC addresses. Often a device with a fixed address clashing with one from DHCP |
+| `duplicate_mac` | One MAC address answers for several IP addresses in your range. That's how ARP spoofing looks, so check it |
+| `mac_changed` | An approved device's IP address now answers with a MAC address you haven't approved |
+
+A conflict alert goes out once, when the conflict starts. It shows on the dashboard until a scan
+no longer finds it.
 
 Each alert is a JSON POST:
 
@@ -109,18 +145,21 @@ Set these as environment variables (the Unraid template has a field for each), o
 | `PING_TIMEOUT_MS` | How long to wait for each ping | `800` |
 | `PING_CONCURRENCY` | How many addresses to ping at once | `32` |
 | `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans, up to 10080 (a week). `0` turns them off | `15` |
-| `ALERT_WEBHOOK_URL` | Where to post new-device alerts. See [Alerts](#alerts) | Empty |
+| `ALERT_WEBHOOK_URL` | Where to post alerts. See [Alerts](#alerts) | Empty |
 | `DATA_DIR` | Where `devices.json` is kept. Empty keeps devices in memory only | `/data` in the container |
 | `PUID`, `PGID` | Who owns the data folder | `99`, `100` (Unraid's nobody and users) |
 | `DNS_LOOKUP_ENABLED` | `false` skips hostname lookups, for faster scans | `true` |
+| `AUTO_PORT_CHECK` | `false` stops the port checks after each scan | `true` |
 | `VENDOR_LOOKUP_ONLINE` | `true` asks api.macvendors.com about makers missing from the built-in list. That sends the first half of each unknown MAC address to that service | `false` |
 | `UNIFI_ENABLED` and the other `UNIFI_` variables | See [Connect a UniFi gateway](#connect-a-unifi-gateway) | Off |
 
 ## Connect a UniFi gateway
 
 If a UniFi OS console runs your network (a UDM, UDM Pro or SE, Cloud Gateway, or CloudKey Gen2 or
-later), markLaniscan can ask it for its client list. That finds devices that don't answer pings,
-and adds each device's UniFi name, network and whether it's wired or wireless.
+later), markLaniscan can ask it for its client list and its own switches and access points. That
+finds devices that don't answer pings, adds each device's UniFi name, network and whether it's
+wired or wireless, and draws the map as your network is really laid out. UniFi's API doesn't give
+Wi-Fi signal strength, so markLaniscan doesn't show it.
 
 1. In UniFi OS, go to **Settings > Control Plane > Integrations** and create an API key.
 2. Set `UNIFI_ENABLED=true`, `UNIFI_HOST` to the console's address (such as `192.168.1.1`) and
@@ -153,6 +192,8 @@ npm run build && npm start            # the built dashboard, served by the serve
 | Connections | Plain HTTP, so the password crosses your network unencrypted. Put a reverse proxy with HTTPS in front if you need that |
 | The container | Starts as root only to hand the data folder to `PUID`:`PGID`, then runs as that user. `ping` has only the raw-network capability it needs |
 | Alerts | Sent only to the alert URL you set. They hold the device's details |
+| Name lookups | mDNS, SSDP and NetBIOS questions on your own network only. A device's UPnP description is read only from that device's own address |
+| Port checks | A connection attempt to 19 ports, and the title of any web page, following redirects only on the same device. Intrusion detection (such as UniFi's) can see this as a port scan: allow markLaniscan's address there, or turn automatic checks off |
 | Settings page | Behind the password like the rest. Once saved, the UniFi API key and alert URL never go back to the browser. `settings.json` is readable only by the container's user |
 
 [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
