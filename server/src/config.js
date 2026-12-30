@@ -6,6 +6,9 @@ import { expandCidr } from './scanner/cidr.js';
 dotenv.config();
 const { version } = createRequire(import.meta.url)('../package.json');
 
+// Two different times: 22:00-07:00
+export const QUIET_HOURS = /^(?!(.{5})-\1)([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
+
 export const config = {
   version,
   port: Number(process.env.PORT) || 4000,
@@ -23,6 +26,8 @@ export const config = {
   dataDir: process.env.DATA_DIR || '',
   // Gets a POST for each device never seen before. Empty: no alerts.
   alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || '',
+  // "22:00-07:00": alerts wait until this is over. Empty: none.
+  alertQuietHours: process.env.ALERT_QUIET_HOURS || '',
   // Development only: the Vite dev server's address. Leave unset in production.
   corsOrigin: process.env.CORS_ORIGIN || '',
 
@@ -62,6 +67,11 @@ if (!Number.isFinite(config.scanIntervalMinutes) || config.scanIntervalMinutes <
 
 if (config.alertWebhookUrl && !/^https?:\/\//.test(config.alertWebhookUrl)) {
   logger.error('ALERT_WEBHOOK_URL must start with http:// or https://');
+  process.exit(1);
+}
+
+if (config.alertQuietHours && !QUIET_HOURS.test(config.alertQuietHours)) {
+  logger.error('ALERT_QUIET_HOURS must look like 22:00-07:00');
   process.exit(1);
 }
 

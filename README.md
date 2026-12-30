@@ -126,10 +126,21 @@ Each alert is a JSON POST:
 | Home Assistant | `http://<home-assistant>:8123/api/webhook/<webhook-id>`, from an automation with a **Webhook** trigger. Use `trigger.json.message` in its notify action |
 | Gotify | `http://<gotify>/message?token=<app-token>` |
 
+### Quiet hours
+
+Set `ALERT_QUIET_HOURS` (or **Quiet hours** on the **Settings** page) to two times, such as
+`22:00-07:00`. Alerts that come up between them wait, and when the quiet hours end you get them as
+one message with the `event` `quiet_hours`: `message` lists the first 20 and `alerts` holds them
+all. If only one waited, it arrives in its usual form, with `at` for when it happened. Waiting
+alerts survive a restart.
+
+The times follow the container's `TZ`, which Unraid sets for you. Without it, they're UTC. Every alert waits, including the
+conflict ones.
+
 ## Settings
 
-The **Settings** page changes the scan range, how often and how it scans, the alert URL and the
-UniFi connection while markLaniscan runs. It saves them to `settings.json` in the data folder, and
+The **Settings** page changes the scan range, how often and how it scans, the alert URL, quiet
+hours and the UniFi connection while markLaniscan runs. It saves them to `settings.json` in the data folder, and
 they win over the template's values until you click **Reset to template values**. The API key and
 the alert URL are never shown again once saved. The password and port can only be set in the
 template.
@@ -146,6 +157,7 @@ Set these as environment variables (the Unraid template has a field for each), o
 | `PING_CONCURRENCY` | How many addresses to ping at once | `32` |
 | `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans, up to 10080 (a week). `0` turns them off | `15` |
 | `ALERT_WEBHOOK_URL` | Where to post alerts. See [Alerts](#alerts) | Empty |
+| `ALERT_QUIET_HOURS` | When alerts wait, such as `22:00-07:00`. See [Quiet hours](#quiet-hours) | Empty |
 | `DATA_DIR` | Where `devices.json` is kept. Empty keeps devices in memory only | `/data` in the container |
 | `PUID`, `PGID` | Who owns the data folder | `99`, `100` (Unraid's nobody and users) |
 | `DNS_LOOKUP_ENABLED` | `false` skips hostname lookups, for faster scans | `true` |
