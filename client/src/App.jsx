@@ -27,6 +27,18 @@ function Conflicts({ conflicts }) {
   );
 }
 
+function NoPassword() {
+  return (
+    <div className="mx-4 mt-3 rounded-md border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm">
+      <p className="font-semibold text-amber-300">No password is set</p>
+      <p className="mt-1 text-slate-200">
+        Anyone on your network can see every device here and change the settings. To turn sign-in on, set <code>ADMIN_PASSWORD</code>{' '}
+        on the container (<b>Admin password</b> in Unraid), then restart it.
+      </p>
+    </div>
+  );
+}
+
 export default function App() {
   const { devices, connected, scanState, stats, triggerScan } = useDevices();
   const [view, setView] = useState('map');
@@ -74,6 +86,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       <Header connected={connected} page={page} />
+      {stats?.signIn === false && <NoPassword />}
       {page === 'settings' ? (
         <main className="flex-1 px-4 py-6">
           <SettingsPage />

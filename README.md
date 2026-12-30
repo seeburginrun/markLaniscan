@@ -186,7 +186,7 @@ Set these as environment variables (the Unraid template has a field for each), o
 | Variable | What it does | Default |
 |---|---|---|
 | `SCAN_RANGE` | The range to scan, as CIDR. Separate several with commas. Up to a /16 in all. See [Networks with VLANs](#networks-with-vlans) | `192.168.1.0/24` |
-| `ADMIN_PASSWORD` | The password for the dashboard and API. Empty turns sign-in off | Empty |
+| `ADMIN_PASSWORD` | The password for the dashboard and API. Empty turns sign-in off, and the dashboard shows a warning | Empty |
 | `PORT` | The port the dashboard listens on | `4000` |
 | `PING_TIMEOUT_MS` | How long to wait for each ping | `800` |
 | `PING_CONCURRENCY` | How many addresses to ping at once | `32` |
@@ -260,7 +260,7 @@ npm run build && npm start            # the built dashboard, served by the serve
 
 ## Roadmap
 
-Version 1.5.0 finished the list, so nothing is waiting. To suggest something, open an
+Version 1.6.0 added a warning for when no password is set. Nothing else is waiting. To suggest something, open an
 [issue](https://github.com/seeburginrun/markLaniscan/issues).
 
 ## Licence

@@ -179,6 +179,7 @@ export function createApiRouter(io) {
       scanning: isScanning(),
       unifi: getUnifiStatus(),
       mqtt: Boolean(config.mqtt.url),
+      signIn: Boolean(config.adminPassword),
     });
   });
 
