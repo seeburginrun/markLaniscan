@@ -210,6 +210,26 @@ npm run build && npm start            # the built dashboard, served by the serve
 
 [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
 
+## Roadmap
+
+Next:
+
+- [ ] **An alert when a device opens a new port.** The weekly port checks already collect the ports,
+  so markLaniscan can tell you when a camera or a plug starts answering on one it didn't use before.
+- [ ] **Back up and restore** your names, notes, types and approvals as one file, from the
+  **Settings** page.
+- [ ] **Rooms.** Say where each device is, then filter the list and group the map by room.
+
+Later:
+
+- [ ] Home Assistant sensors over MQTT, one for each device you choose, to show whether it's online
+- [ ] Alerts in the formats ntfy and Discord expect
+- [ ] More than one scan range, for networks split into VLANs
+- [ ] A month of history, with a day-by-day view
+
+Nothing here has a date. To suggest something, open an
+[issue](https://github.com/seeburginrun/markLaniscan/issues).
+
 ## Licence
 
 markLaniscan is free software under the [GNU Affero General Public License 3.0](LICENSE) or any
