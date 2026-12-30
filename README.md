@@ -20,7 +20,7 @@ gateway, asks it for its clients and how they're connected.
 
 | Part | What it uses |
 |---|---|
-| Server | Node.js 22, [Express](https://expressjs.com/) and [Socket.IO](https://socket.io/) |
+| Server | Node.js 24, [Express](https://expressjs.com/) and [Socket.IO](https://socket.io/) |
 | Dashboard | [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/) and [Cytoscape.js](https://js.cytoscape.org/) for the map |
 | Scanning | The system's `ping`, and `arp -a` or `ip neigh show` for MAC addresses. mDNS, SSDP and NetBIOS queries for names, written for markLaniscan. No root, no packet-capture drivers |
 | UniFi (optional) | The UniFi OS console's local Integrations API |
@@ -172,7 +172,7 @@ API, which markLaniscan doesn't support.
 
 ## Run it from source
 
-You need Node.js 20 or later.
+You need Node.js 22 or later.
 
 ```bash
 npm install
