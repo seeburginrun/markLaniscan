@@ -72,14 +72,38 @@ async function send(event, title, message, device) {
   saveHeld();
 }
 
-// Posts one JSON message to ALERT_WEBHOOK_URL. Home Assistant webhooks and
-// Gotify read it as it is; title and message are for people.
+const TAGS = {
+  new_device: 'new', device_offline: 'red_circle', device_online: 'green_circle', new_port: 'unlock', quiet_hours: 'sunrise',
+};
+const COLOURS = { new_device: 0x38bdf8, device_online: 0x22c55e, quiet_hours: 0x6366f1, new_port: 0xf59e0b };
+
+// The request for one alert. JSON is what Home Assistant webhooks and Gotify read as it is;
+// title and message are for people.
+export function alertRequest(body, format = config.alertFormat) {
+  if (format === 'ntfy') {
+    // Post to the topic's address: the text is the body, the rest goes in headers
+    return { headers: { Title: body.title, Tags: TAGS[body.event] ?? 'warning' }, body: body.message };
+  }
+  const headers = { 'Content-Type': 'application/json' };
+  if (format === 'discord') {
+    return {
+      headers,
+      body: JSON.stringify({
+        username: 'markLaniscan',
+        embeds: [{ title: body.title, description: body.message.slice(0, 4000), color: COLOURS[body.event] ?? 0xef4444 }],
+        allowed_mentions: { parse: [] }, // a device called @everyone pings nobody
+      }),
+    };
+  }
+  return { headers, body: JSON.stringify(body) };
+}
+
+// Posts one alert to ALERT_WEBHOOK_URL
 async function post(body) {
   try {
     const res = await fetch(config.alertWebhookUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      ...alertRequest(body),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) logger.warn(`Alert webhook answered HTTP ${res.status}`);
@@ -106,4 +130,10 @@ export async function alertConflicts(conflicts) {
 
 export async function alertBackOnline(devices) {
   for (const d of devices) await send('device_online', 'Device back online', `${nameOf(d)} (${d.ip}) is back.`, d);
+}
+
+export async function alertNewPorts(device, ports) {
+  if (!ports.length) return;
+  const list = ports.map((p) => `${p.port} (${p.service})`).join(', ');
+  await send('new_port', 'A device opened a new port', `${nameOf(device)} (${device.ip}) now answers on port ${list}. It didn't before.`, { ...device, newPorts: ports });
 }

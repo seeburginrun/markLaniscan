@@ -119,7 +119,7 @@ test('history: uptime, the middle reply time, slow, and a week kept', () => {
   h.rename('ip', 'mac');
   assert.equal(h.summary('mac', now).rtt, 2);
   assert.equal(h.points.ip, undefined);
-  assert.deepEqual(new History().summary('none'), { uptime24h: null, uptime7d: null, rtt: null, slow: false, points: [] });
+  assert.deepEqual(new History().summary('none'), { uptime24h: null, uptime7d: null, uptime30d: null, rtt: null, slow: false, points: [], days: [] });
 });
 
 test('conflicts: two MACs for one IP, one MAC for two IPs, a changed MAC', () => {

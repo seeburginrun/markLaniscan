@@ -10,14 +10,16 @@ const CHECK = 'accent-sky-500 focus:outline-none focus-visible:ring-2 focus-visi
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
 const ms = (rtt) => (rtt === null || rtt === undefined ? '—' : `${rtt < 1 ? '<1' : Math.round(rtt)} ms`);
 
-// What you set on the device, saved on the server: name, notes, type, watch and approval.
-function LabelForm({ device }) {
+// What you set on the device, saved on the server: name, room, notes, type, watch and approval.
+function LabelForm({ device, rooms, mqtt }) {
   const [form, setForm] = useState({
     name: device.name || '',
     notes: device.notes || '',
+    room: device.room || '',
     type: device.type !== device.guessedType ? device.type : '',
     watch: Boolean(device.watch),
     approved: Boolean(device.approved),
+    homeAssistant: Boolean(device.homeAssistant),
   });
   const [state, setState] = useState({ busy: false, text: '', error: false });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -47,6 +49,11 @@ function LabelForm({ device }) {
         </select>
       </label>
       <label className="block text-sm">
+        <span className="text-slate-500">Room</span>
+        <input className={FIELD} list="rooms" value={form.room} maxLength={40} placeholder="Such as Living room" onChange={set('room')} />
+        <datalist id="rooms">{rooms.map((r) => <option key={r} value={r} />)}</datalist>
+      </label>
+      <label className="block text-sm">
         <span className="text-slate-500">Notes</span>
         <textarea className={FIELD} rows={2} value={form.notes} maxLength={500} onChange={set('notes')} />
       </label>
@@ -58,6 +65,12 @@ function LabelForm({ device }) {
         <input type="checkbox" checked={form.watch} onChange={set('watch')} className={CHECK} />
         <span>Alert me when it goes offline or comes back</span>
       </label>
+      {(mqtt || form.homeAssistant) && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={form.homeAssistant} onChange={set('homeAssistant')} className={CHECK} />
+          <span>Show it in Home Assistant</span>
+        </label>
+      )}
       <div className="flex items-center gap-3">
         <button type="submit" disabled={state.busy} className="rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-60 px-3 py-1 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
           Save
@@ -154,6 +167,41 @@ function ReplyChart({ points }) {
   );
 }
 
+const HOUR_COLOURS = { 1: '#22c55e', 0: '#ef4444', '~': '#f59e0b', '.': '#1e293b' };
+
+// A month, a row for each day and a block for each hour
+function DayByDay({ days }) {
+  if (!days?.length) return null;
+  const label = (day) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-sm text-slate-300 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">Day by day, last 30 days</summary>
+      <table className="w-full mt-2 text-xs">
+        <thead className="text-slate-500 text-left">
+          <tr>
+            <th scope="col" className="font-normal pr-3">Day</th>
+            <th scope="col" className="font-normal w-full"><span className="flex justify-between"><span>00:00</span><span>12:00</span><span>24:00</span></span></th>
+            <th scope="col" className="font-normal pl-3 text-right">Online</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...days].reverse().map(({ day, uptime, hours }) => (
+            <tr key={day}>
+              <th scope="row" className="font-normal text-left whitespace-nowrap pr-3 py-0.5">{label(day)}</th>
+              <td>
+                <svg viewBox="0 0 24 4" preserveAspectRatio="none" className="w-full h-3 rounded-sm" aria-hidden="true">
+                  {[...hours].map((h, i) => <rect key={i} x={i} y="0" width="0.92" height="4" fill={HOUR_COLOURS[h]} />)}
+                </svg>
+              </td>
+              <td className="pl-3 text-right">{uptime}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
 function HistoryPanel({ device }) {
   const [data, setData] = useState(null);
   useEffect(() => {
@@ -169,9 +217,10 @@ function HistoryPanel({ device }) {
   const pct = (v) => (v === null ? '—' : `${v}%`);
   return (
     <div>
-      <dl className="grid grid-cols-3 gap-2 text-sm mb-3">
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm mb-3">
         <div><dt className="text-slate-500 text-xs">Online, 24 hours</dt><dd>{pct(data.uptime24h)}</dd></div>
         <div><dt className="text-slate-500 text-xs">Online, 7 days</dt><dd>{pct(data.uptime7d)}</dd></div>
+        <div><dt className="text-slate-500 text-xs">Online, 30 days</dt><dd>{pct(data.uptime30d)}</dd></div>
         <div>
           <dt className="text-slate-500 text-xs">Reply time</dt>
           <dd className={data.slow ? 'text-amber-400' : ''}>{ms(data.rtt)}{data.slow ? ', slow' : ''}</dd>
@@ -179,11 +228,12 @@ function HistoryPanel({ device }) {
       </dl>
       <Timeline points={data.points} />
       <ReplyChart points={data.points} />
+      <DayByDay days={data.days} />
     </div>
   );
 }
 
-export default function DeviceDetailModal({ device, uplink, onClose }) {
+export default function DeviceDetailModal({ device, uplink, rooms, mqtt, onClose }) {
   useEffect(() => {
     if (!device) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -232,7 +282,7 @@ export default function DeviceDetailModal({ device, uplink, onClose }) {
           </button>
         </div>
 
-        <LabelForm key={`label-${device.ip}-${device.mac}`} device={device} />
+        <LabelForm key={`label-${device.ip}-${device.mac}`} device={device} rooms={rooms} mqtt={mqtt} />
         <Tools key={`tools-${device.ip}`} device={device} />
 
         <dl className="grid grid-cols-3 gap-y-2 text-sm mb-4">

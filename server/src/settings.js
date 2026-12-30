@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { config, QUIET_HOURS } from './config.js';
+import { ALERT_FORMATS, config, MQTT_URL, QUIET_HOURS } from './config.js';
 import { logger } from './logger.js';
 import { expandCidr } from './scanner/cidr.js';
 
@@ -49,6 +49,17 @@ const FIELDS = {
     check: text(2000, /^https?:\/\/\S+$/, 'empty, or an address starting with http:// or https://'),
   },
   alertQuietHours: { get: () => config.alertQuietHours, set: (v) => { config.alertQuietHours = v; }, check: text(11, QUIET_HOURS, 'empty, or two times such as 22:00-07:00') },
+  alertFormat: {
+    get: () => config.alertFormat,
+    set: (v) => { config.alertFormat = v; },
+    check: (v) => {
+      if (!ALERT_FORMATS.includes(v)) throw new SettingsError(`one of ${ALERT_FORMATS.join(', ')}`);
+      return v;
+    },
+  },
+  mqttUrl: { get: () => config.mqtt.url, set: (v) => { config.mqtt.url = v; }, check: text(255, MQTT_URL, 'empty, or an address such as mqtt://192.168.1.10:1883') },
+  mqttUsername: { get: () => config.mqtt.username, set: (v) => { config.mqtt.username = v; }, check: text(200, /^[^\0]+$/, 'up to 200 characters') },
+  mqttPassword: { secret: true, get: () => config.mqtt.password, set: (v) => { config.mqtt.password = v; }, check: text(200, /^[^\0]+$/, 'up to 200 characters') },
   unifiEnabled: { get: () => config.unifi.enabled, set: (v) => { config.unifi.enabled = v; }, check: bool },
   unifiHost: { get: () => config.unifi.host, set: (v) => { config.unifi.host = v; }, check: text(255, /^[A-Za-z0-9.:-]+$/, 'an address such as 192.168.1.1') },
   unifiPort: { get: () => config.unifi.port, set: (v) => { config.unifi.port = v; }, check: int(1, 65535) },
@@ -59,7 +70,8 @@ const FIELDS = {
 
 const LABELS = {
   scanRange: 'Scan range', scanIntervalMinutes: 'Scan every', pingTimeoutMs: 'Ping timeout', pingConcurrency: 'Pings at once',
-  dnsLookupEnabled: 'Hostname lookups', autoPortCheck: 'Automatic port checks', vendorLookupOnline: 'Online maker lookup', alertWebhookUrl: 'Alert URL', alertQuietHours: 'Quiet hours',
+  dnsLookupEnabled: 'Hostname lookups', autoPortCheck: 'Automatic port checks', vendorLookupOnline: 'Online maker lookup', alertWebhookUrl: 'Alert URL', alertQuietHours: 'Quiet hours', alertFormat: 'Alert format',
+  mqttUrl: 'MQTT address', mqttUsername: 'MQTT user name', mqttPassword: 'MQTT password',
   unifiEnabled: 'UniFi', unifiHost: 'UniFi address', unifiPort: 'UniFi port', unifiApiKey: 'UniFi API key',
   unifiSiteId: 'UniFi site', unifiVerifySsl: 'UniFi certificate check',
 };

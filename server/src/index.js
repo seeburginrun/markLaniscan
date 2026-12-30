@@ -42,7 +42,7 @@ app.disable('x-powered-by');
 if (config.corsOrigin) app.use(cors({ origin: config.corsOrigin }));
 app.use(auth.middleware);
 app.use(sameSiteOnly);
-app.use(express.json());
+app.use(express.json({ limit: '2mb' })); // a backup of a big network's notes
 
 const server = http.createServer(app);
 // As PID 1 in a container, Node ignores SIGTERM unless told: stop at once instead of being killed

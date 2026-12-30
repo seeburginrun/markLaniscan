@@ -36,7 +36,9 @@ export function topology(devices) {
   return { rootId, needsHub: !router, edges };
 }
 
-export default function NetworkGraph({ devices, onSelect }) {
+const roomId = (room) => `room:${room}`;
+
+export default function NetworkGraph({ devices, byRoom = false, onSelect }) {
   const containerRef = useRef(null);
   const cyRef = useRef(null);
   const onSelectRef = useRef(onSelect);
@@ -79,6 +81,13 @@ export default function NetworkGraph({ devices, onSelect }) {
           style: { 'background-color': '#6366f1', 'border-color': '#4338ca', 'border-style': 'solid', width: 42, height: 42, 'font-size': 11, 'font-weight': 'bold' },
         },
         {
+          selector: 'node.room',
+          style: {
+            shape: 'round-rectangle', 'background-color': '#1e293b', 'background-opacity': 0.45, 'background-image': 'none', 'border-width': 1,
+            'border-color': '#475569', 'border-style': 'solid', padding: 14, 'text-valign': 'top', 'text-margin-y': -4, 'font-size': 12, 'text-max-width': 200,
+          },
+        },
+        {
           selector: 'edge',
           style: { width: 1.5, 'line-color': '#334155', 'curve-style': 'straight', 'target-arrow-shape': 'none' },
         },
@@ -118,6 +127,13 @@ export default function NetworkGraph({ devices, onSelect }) {
       structureChanged = true;
     }
 
+    // A box for each room, with its devices inside
+    const parentFor = (device) => (byRoom && device.room ? roomId(device.room) : null);
+    const rooms = new Set(devices.map(parentFor).filter(Boolean));
+    for (const id of rooms) {
+      if (cy.getElementById(id).empty()) cy.add({ data: { id, label: id.slice(5), approved: true }, classes: 'room' });
+    }
+
     const desired = new Set(devices.map((d) => d.ip));
     devices.forEach((device) => {
       const data = {
@@ -131,20 +147,26 @@ export default function NetworkGraph({ devices, onSelect }) {
       if (existing.nonempty()) {
         existing.data(data);
         existing.classes(device.unifiRole ? 'kit' : '');
+        const parent = parentFor(device);
+        if ((existing.data('parent') ?? null) !== parent) {
+          existing.move({ parent });
+          structureChanged = true;
+        }
       } else {
         structureChanged = true;
-        cy.add({ data: { id: device.ip, ...data }, classes: device.unifiRole ? 'kit' : '' });
+        cy.add({ data: { id: device.ip, ...data, ...(parentFor(device) ? { parent: parentFor(device) } : {}) }, classes: device.unifiRole ? 'kit' : '' });
         const node = cy.getElementById(device.ip);
         node.style('opacity', 0);
         node.animate({ style: { opacity: 1 } }, { duration: 500 });
       }
     });
     cy.nodes().forEach((node) => {
-      if (node.id() !== 'hub' && !desired.has(node.id())) {
+      if (node.id() !== 'hub' && !node.hasClass('room') && !desired.has(node.id())) {
         structureChanged = true;
         cy.remove(node);
       }
     });
+    cy.nodes('.room').forEach((node) => { if (!rooms.has(node.id())) cy.remove(node); }); // last: removing a box removes what's in it
 
     const wanted = new Map(edges.map((e) => [e.id, e]));
     cy.edges().forEach((edge) => {
@@ -162,7 +184,7 @@ export default function NetworkGraph({ devices, onSelect }) {
     }
 
     if (structureChanged) cy.layout(LAYOUT).run();
-  }, [devices]);
+  }, [devices, byRoom]);
 
   return (
     <figure>

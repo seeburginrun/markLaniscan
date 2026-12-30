@@ -51,7 +51,7 @@ export function useDevices() {
     }
     function onScanComplete(payload) {
       setScanState((prev) => ({ ...prev, scanning: false, percent: 100 }));
-      setStats(payload);
+      setStats((prev) => ({ ...prev, ...payload }));
     }
     function onScanError() {
       setScanState((prev) => ({ ...prev, scanning: false }));

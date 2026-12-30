@@ -7,9 +7,10 @@ const STATUS_STYLES = {
   unknown: 'bg-unknown/20 text-slate-300 border border-slate-500/40',
 };
 
-const COLUMNS = [
+const ALL_COLUMNS = [
   { key: 'displayName', label: 'Name' },
   { key: 'type', label: 'Type' },
+  { key: 'room', label: 'Room' },
   { key: 'ip', label: 'IP Address' },
   { key: 'mac', label: 'MAC Address' },
   { key: 'vendor', label: 'Vendor' },
@@ -29,6 +30,9 @@ function sortValue(d, key) {
 export default function DeviceTable({ devices, onSelect }) {
   const [sortKey, setSortKey] = useState('ip');
   const [sortAsc, setSortAsc] = useState(true);
+
+  const showRoom = devices.some((d) => d.room);
+  const columns = ALL_COLUMNS.filter((c) => c.key !== 'room' || showRoom);
 
   const sorted = useMemo(() => {
     const copy = [...devices];
@@ -55,7 +59,7 @@ export default function DeviceTable({ devices, onSelect }) {
       <table className="min-w-full text-sm">
         <thead className="bg-slate-900 text-slate-400 text-xs uppercase">
           <tr>
-            {COLUMNS.map((col) => (
+            {columns.map((col) => (
               <th
                 key={col.key}
                 onClick={() => toggleSort(col.key)}
@@ -82,6 +86,7 @@ export default function DeviceTable({ devices, onSelect }) {
               <td className="px-3 py-2 text-slate-400">
                 <span className="flex items-center gap-2 whitespace-nowrap"><TypeIcon type={d.type} />{TYPES[d.type] || TYPES.other}</span>
               </td>
+              {showRoom && <td className="px-3 py-2 text-slate-400">{d.room || '—'}</td>}
               <td className="px-3 py-2 font-mono">{d.ip}</td>
               <td className="px-3 py-2 font-mono text-slate-400">{d.mac || '—'}</td>
               <td className="px-3 py-2 text-slate-400">{d.vendor || '—'}</td>
@@ -100,7 +105,7 @@ export default function DeviceTable({ devices, onSelect }) {
           ))}
           {sorted.length === 0 && (
             <tr>
-              <td colSpan={COLUMNS.length} className="px-3 py-8 text-center text-slate-500">
+              <td colSpan={columns.length} className="px-3 py-8 text-center text-slate-500">
                 No devices match. Run a scan, or change the filters.
               </td>
             </tr>

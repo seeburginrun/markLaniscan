@@ -1,22 +1,25 @@
 import fs from 'fs';
 import path from 'path';
 import { guessType, TYPES } from './deviceType.js';
+import { LABEL_FIELDS } from './labels.js';
 
 // Device store, keyed by IP address. With a data folder it's saved to
 // devices.json after each scan and loaded at startup.
 // Device shape: { ip, mac, hostname, vendor, lastSeen, firstSeen, status, source,
 // connectionType?, network?, uplinkId?, unifiId?, unifiRole?, discoveredName?, model?,
 // services?, netbiosName?, ports?, rtt?, slow? } — source is 'unifi' or 'ping'.
-// What you set yourself (name, notes, watch, approved, type) is in labels, by MAC (or IP).
-export const LABEL_FIELDS = ['name', 'notes', 'watch', 'approved', 'type'];
+// What you set yourself (see labels.js) is in labels, by MAC (or IP).
 
 class DeviceStore {
   constructor() {
     this.devices = new Map();
     this.lastScanAt = null;
     this.known = new Set(); // every MAC (or IP, with no MAC) ever seen
-    this.labels = {}; // MAC (or IP) -> { name, notes, watch, approved, type }
+    this.labels = {}; // MAC (or IP) -> { name, notes, room, watch, approved, homeAssistant, type }
     this.conflicts = []; // from the last scan: see scanner/conflicts.js
+    this.portsSeen = {}; // MAC (or IP) -> every port it was ever found open on
+    this.scannedRanges = null; // the ranges scanned at least once; null before that was kept
+    this.mqttPublished = []; // the devices with a Home Assistant sensor
     this.file = null;
   }
 
@@ -30,6 +33,9 @@ class DeviceStore {
     this.known = new Set(saved.known ?? []);
     this.labels = saved.labels ?? {};
     this.conflicts = saved.conflicts ?? [];
+    this.portsSeen = saved.portsSeen ?? {};
+    this.scannedRanges = saved.scannedRanges ?? null;
+    this.mqttPublished = saved.mqttPublished ?? [];
     return true;
   }
 
@@ -38,6 +44,7 @@ class DeviceStore {
     const tmp = `${this.file}.tmp`;
     const data = {
       lastScanAt: this.lastScanAt, devices: [...this.devices.values()], known: [...this.known], labels: this.labels, conflicts: this.conflicts,
+      portsSeen: this.portsSeen, scannedRanges: this.scannedRanges, mqttPublished: this.mqttPublished,
     };
     fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
     fs.renameSync(tmp, this.file); // a crash mid-write can't leave half a file
@@ -48,14 +55,14 @@ class DeviceStore {
   withLabel(device) {
     if (!device) return device;
     const label = this.labels[device.mac || device.ip] ?? {};
-    const d = { ...device, ...label, approved: Boolean(label.approved), watch: Boolean(label.watch) };
+    const d = { ...device, ...label, approved: Boolean(label.approved), watch: Boolean(label.watch), homeAssistant: Boolean(label.homeAssistant) };
     d.displayName = d.name || (d.source === 'unifi' && d.hostname) || d.discoveredName || d.hostname || d.netbiosName || d.mdnsHost || null;
     d.guessedType = guessType(d);
     d.type = TYPES[label.type] ? label.type : d.guessedType;
     return d;
   }
 
-  // Changes the fields given (name, notes, watch, approved, type); the rest stay.
+  // Changes the fields given; the rest stay.
   // With nothing left set, the label goes. Returns the device, or null.
   setLabel(ip, changes) {
     const device = this.devices.get(ip);
@@ -79,6 +86,25 @@ class DeviceStore {
       changed += 1;
     }
     return changed;
+  }
+
+  // Puts a backup's labels in. They replace yours for the same device; the others stay.
+  restoreLabels(labels) {
+    this.labels = { ...this.labels, ...labels };
+    for (const [id, label] of Object.entries(this.labels)) if (!Object.keys(label).length) delete this.labels[id];
+  }
+
+  // The ports in this check that the device never had open before. Its first check is the
+  // starting point, so it finds none.
+  newPorts(ip, ports) {
+    const device = this.devices.get(ip);
+    if (!device) return [];
+    const id = device.mac || device.ip;
+    const before = this.portsSeen[id];
+    // Checked before markLaniscan kept this: start from what that check found
+    const seen = before ?? (device.portsCheckedAt && device.ports ? device.ports.map((p) => p.port) : null);
+    this.portsSeen[id] = [...new Set([...(seen ?? []), ...ports.map((p) => p.port)])].sort((a, b) => a - b);
+    return seen ? ports.filter((p) => !seen.includes(p.port)) : [];
   }
 
   // Stores the result of a port check on the device. Returns the device, or null.
@@ -110,22 +136,27 @@ class DeviceStore {
 
   // When ARP first gives the MAC of a device known only by IP, its label moves to the MAC
   adoptMac(ip, mac) {
-    if (!mac || !this.labels[ip] || this.labels[mac]) return;
-    this.labels[mac] = this.labels[ip];
-    delete this.labels[ip];
+    if (!mac) return;
+    for (const byId of [this.labels, this.portsSeen]) {
+      if (!byId[ip] || byId[mac]) continue;
+      byId[mac] = byId[ip];
+      delete byId[ip];
+    }
   }
 
   upsert(partial) {
     const existing = this.devices.get(partial.ip);
     const now = new Date().toISOString();
+    // A different MAC on this IP is a different device: its ports aren't the old one's
+    const swapped = Boolean(partial.mac && existing?.mac && existing.mac !== partial.mac);
     const merged = {
       ...existing,
+      ...(swapped ? { ports: undefined, portsCheckedAt: undefined } : {}),
       ...partial,
       mac: partial.mac ?? existing?.mac ?? null, // ARP misses a MAC now and then: keep the one we had
       missedScans: partial.status === 'online' ? 0 : existing?.missedScans ?? 0,
       lastSeen: partial.status === 'online' ? now : existing?.lastSeen ?? null,
-      // A different MAC on this IP is a different device
-      firstSeen: existing && (!partial.mac || !existing.mac || existing.mac === partial.mac) ? existing.firstSeen ?? now : now,
+      firstSeen: existing && !swapped ? existing.firstSeen ?? now : now,
     };
     this.devices.set(partial.ip, merged);
     return { device: this.withLabel(merged), isNew: !existing, previous: existing };
