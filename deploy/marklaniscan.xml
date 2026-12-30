@@ -19,8 +19,8 @@
   <Screenshot>https://raw.githubusercontent.com/seeburginrun/markLaniscan/main/docs/device-details.png</Screenshot>
   <DefaultTagDescription>The newest release. Unraid tells you when there is an update</DefaultTagDescription>
   <Branch>
-    <Tag>v1.5.0</Tag>
-    <TagDescription>Stay on 1.5.0. It never updates: to move to a newer release, change the tag in Repository</TagDescription>
+    <Tag>v1.6.0</Tag>
+    <TagDescription>Stay on 1.6.0. It never updates: to move to a newer release, change the tag in Repository</TagDescription>
   </Branch>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
