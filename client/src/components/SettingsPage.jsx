@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiClient } from '../api/client.js';
 
 const FIELD = 'w-full rounded bg-slate-800 border border-slate-700 px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
-const SECRETS = ['alertWebhookUrl', 'unifiApiKey'];
+const SECRETS = ['alertWebhookUrl', 'unifiApiKey', 'mqttPassword'];
 
 function Row({ label, hint, children }) {
   return (
@@ -25,6 +25,49 @@ function Section({ title, children }) {
   );
 }
 
+// What you set on your devices, as a file to keep or put back
+function Backup() {
+  const [state, setState] = useState({ busy: false, text: '', error: false });
+
+  async function restore(event) {
+    const input = event.target;
+    const [file] = input.files;
+    if (!file) return;
+    setState({ busy: true, text: 'Restoring…', error: false });
+    try {
+      let backup;
+      try { backup = JSON.parse(await file.text()); } catch { throw new Error('That isn’t a markLaniscan backup'); }
+      const { data } = await apiClient.post('/backup', backup);
+      setState({ busy: false, text: `Put back ${data.restored} ${data.restored === 1 ? 'device' : 'devices'}.`, error: false });
+    } catch (error) {
+      setState({ busy: false, text: error.response?.data?.message || error.message, error: true });
+    } finally {
+      input.value = '';
+    }
+  }
+
+  return (
+    <div className="max-w-3xl mt-8">
+      <Section title="Back up what you set on your devices">
+        <div className="py-3 text-sm space-y-3">
+          <p className="text-slate-400">
+            One file with every name, room, note, type, approval and tick box. It leaves out these settings and the history. Restoring replaces
+            what you’ve set on the devices in the file, and leaves the others alone.
+          </p>
+          <p>
+            <a href={`${apiClient.defaults.baseURL}/backup`} download className="underline hover:text-white rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">Download a backup</a>
+          </p>
+          <label className="block">
+            <span className="block mb-1">Restore a backup</span>
+            <input type="file" accept=".json,application/json" disabled={state.busy} onChange={restore} className="max-w-full text-slate-300 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" />
+          </label>
+          <p role="status" className={state.error ? 'text-offline' : 'text-slate-400'}>{state.text}</p>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
 // The settings you can change while markLaniscan runs. The password and port stay in the template.
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState(null);
@@ -33,7 +76,7 @@ export default function SettingsPage() {
 
   function show(settings) {
     setLoaded(settings);
-    setForm({ ...settings, alertWebhookUrl: '', unifiApiKey: '' });
+    setForm({ ...settings, alertWebhookUrl: '', unifiApiKey: '', mqttPassword: '' });
   }
 
   useEffect(() => {
@@ -53,7 +96,7 @@ export default function SettingsPage() {
     for (const [key, value] of Object.entries(form)) {
       if (SECRETS.includes(key)) {
         if (value !== '' || form[`${key}Remove`]) out[key] = form[`${key}Remove`] ? '' : value;
-      } else if (key in loaded && !key.endsWith('Set') && value !== loaded[key]) {
+      } else if (key in loaded && !key.endsWith('Set') && key !== 'mqtt' && value !== loaded[key]) {
         out[key] = value;
       }
     }
@@ -99,6 +142,7 @@ export default function SettingsPage() {
   );
 
   return (
+    <>
     <form onSubmit={save} className="max-w-3xl">
       <p className="text-sm text-slate-400 mb-4">
         Settings saved here win over the template’s.{' '}
@@ -106,7 +150,7 @@ export default function SettingsPage() {
       </p>
 
       <Section title="Scanning">
-        <Row label="Scan range" hint="Your network, such as 192.168.1.0/24. Up to a /16">
+        <Row label="Scan range" hint="Your network, such as 192.168.1.0/24. Separate several with commas. Up to a /16 in all">
           <input className={FIELD} value={form.scanRange} onChange={set('scanRange')} />
         </Row>
         <Row label="Scan every (minutes)" hint="0 turns automatic scans off">
@@ -130,12 +174,33 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="Alerts">
-        <Row label="Alert URL" hint="Gets a JSON POST for new devices and for watched devices going offline or coming back">
+        <Row label="Alert URL" hint="Gets a message for new devices, new open ports, conflicts, and watched devices going offline or coming back">
           {secret('alertWebhookUrl', 'alertWebhookUrlSet', 'Such as a Home Assistant webhook')}
+        </Row>
+        <Row label="Format" hint="For ntfy, the address is your topic's, such as https://ntfy.sh/my-topic">
+          <select className={FIELD} value={form.alertFormat} onChange={set('alertFormat')}>
+            <option value="json">JSON, for Home Assistant and Gotify</option>
+            <option value="ntfy">ntfy</option>
+            <option value="discord">Discord</option>
+          </select>
         </Row>
         <Row label="Quiet hours" hint="Alerts wait until these are over, then arrive as one message. Empty turns them off">
           <input className={FIELD} value={form.alertQuietHours} onChange={set('alertQuietHours')} placeholder="22:00-07:00" />
         </Row>
+      </Section>
+
+      <Section title="Home Assistant sensors, over MQTT">
+        <Row label="MQTT address" hint="Your MQTT broker. Then tick “Show it in Home Assistant” on each device you want">
+          <input className={FIELD} value={form.mqttUrl} onChange={set('mqttUrl')} placeholder="mqtt://192.168.1.10:1883" />
+        </Row>
+        <Row label="User name">
+          <input autoComplete="off" className={FIELD} value={form.mqttUsername} onChange={set('mqttUsername')} />
+        </Row>
+        <Row label="Password">
+          {secret('mqttPassword', 'mqttPasswordSet', 'Empty if the broker needs none')}
+        </Row>
+        {loaded.mqtt?.error && <p role="alert" className="py-3 text-sm text-offline">Couldn’t send the sensors: {loaded.mqtt.error}</p>}
+        {!loaded.mqtt?.error && loaded.mqtt?.at && <p className="py-3 text-sm text-slate-400">The broker last answered at {new Date(loaded.mqtt.at).toLocaleString()}.</p>}
       </Section>
 
       <Section title="UniFi">
@@ -171,5 +236,7 @@ export default function SettingsPage() {
         <span role="status" className={`text-sm ${state.error ? 'text-offline' : 'text-slate-400'}`}>{state.text}</span>
       </div>
     </form>
+    <Backup />
+    </>
   );
 }

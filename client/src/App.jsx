@@ -33,6 +33,8 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [approval, setApproval] = useState('');
+  const [room, setRoom] = useState('');
+  const [byRoom, setByRoom] = useState(false);
   const [selected, setSelected] = useState(null);
   const [page, setPage] = useState(pageFromHash);
   const [approving, setApproving] = useState(false);
@@ -46,13 +48,15 @@ export default function App() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return devices.filter((d) => (!type || d.type === type)
+      && (!room || (room === '-' ? !d.room : d.room === room))
       && (!approval || (approval === 'no') === !d.approved)
-      && (!term || [d.ip, d.displayName, d.hostname, d.name, d.notes, d.vendor, d.model, d.mac]
+      && (!term || [d.ip, d.displayName, d.hostname, d.name, d.notes, d.room, d.vendor, d.model, d.mac]
         .some((v) => v?.toLowerCase().includes(term))));
-  }, [devices, search, type, approval]);
+  }, [devices, search, type, approval, room]);
 
   const notApproved = devices.filter((d) => !d.approved).length;
   const typesPresent = useMemo(() => Object.keys(TYPES).filter((t) => devices.some((d) => d.type === t)), [devices]);
+  const rooms = useMemo(() => [...new Set(devices.map((d) => d.room).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [devices]);
   const current = selected && (devices.find((d) => d.ip === selected.ip) || selected);
   const uplink = current?.uplinkId ? devices.find((d) => d.unifiId === current.uplinkId) : null;
   const close = useCallback(() => setSelected(null), []);
@@ -86,6 +90,22 @@ export default function App() {
                 <option value="">All types</option>
                 {typesPresent.map((t) => <option key={t} value={t}>{TYPES[t]}</option>)}
               </select>
+              {rooms.length > 0 && (
+                <>
+                  <label className="sr-only" htmlFor="room-filter">Room</label>
+                  <select id="room-filter" className={SELECT} value={room} onChange={(e) => setRoom(e.target.value)}>
+                    <option value="">All rooms</option>
+                    {rooms.map((r) => <option key={r} value={r}>{r}</option>)}
+                    <option value="-">No room set</option>
+                  </select>
+                </>
+              )}
+              {rooms.length > 0 && view === 'map' && (
+                <label className="flex items-center gap-2 text-sm whitespace-nowrap">
+                  <input type="checkbox" className="accent-sky-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500" checked={byRoom} onChange={(e) => setByRoom(e.target.checked)} />
+                  Group by room
+                </label>
+              )}
               <label className="sr-only" htmlFor="approval-filter">Approval</label>
               <select id="approval-filter" className={SELECT} value={approval} onChange={(e) => setApproval(e.target.value)}>
                 <option value="">Approved or not</option>
@@ -105,7 +125,7 @@ export default function App() {
           </div>
           <main className="flex-1 px-4 pb-6">
             {view === 'map' ? (
-              <NetworkGraph devices={filtered} onSelect={setSelected} />
+              <NetworkGraph devices={filtered} byRoom={byRoom && rooms.length > 0} onSelect={setSelected} />
             ) : (
               <DeviceTable devices={filtered} onSelect={setSelected} />
             )}
@@ -118,7 +138,7 @@ export default function App() {
         </a>{' '}
         (source code, AGPL-3.0)
       </footer>
-      <DeviceDetailModal device={current} uplink={uplink} onClose={close} />
+      <DeviceDetailModal device={current} uplink={uplink} rooms={rooms} mqtt={Boolean(stats?.mqtt)} onClose={close} />
     </div>
   );
 }

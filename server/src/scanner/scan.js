@@ -4,7 +4,7 @@ import { deviceStore } from '../deviceStore.js';
 import { history } from '../history.js';
 import { lookupVendor } from '../vendorLookup.js';
 import { discoverUnifiDevices, getUnifiStatus } from '../integrations/unifiSource.js';
-import { expandCidr } from './cidr.js';
+import { expandCidr, splitRanges } from './cidr.js';
 import { pingTime } from './ping.js';
 import { getArpTable } from './arpTable.js';
 import { reverseLookup } from './dns.js';
@@ -15,7 +15,8 @@ import { discoverNetbios } from './netbios.js';
 import { findConflicts } from './conflicts.js';
 import { defaultGateway } from './route.js';
 import { openPorts } from './ports.js';
-import { alertNewDevices, alertOffline, alertBackOnline, alertConflicts } from '../alerts.js';
+import { alertNewDevices, alertOffline, alertBackOnline, alertConflicts, alertNewPorts } from '../alerts.js';
+import { publishSensors } from '../mqtt.js';
 
 // Missed scans in a row before a watched device counts as offline
 export const OFFLINE_AFTER = 2;
@@ -86,8 +87,13 @@ export async function runScan(io) {
     const onlineIps = new Set();
     const unifiHandledIps = new Set();
     const replyTimes = new Map();
-    // The very first scan finds everything: learn it quietly, alert from then on
-    const firstScan = deviceStore.known.size === 0;
+    // The very first scan of a range finds everything there: learn it quietly, alert from then on.
+    // Before 1.5.0 the scanned ranges weren't kept: then the ones set now count as scanned.
+    const ranges = splitRanges(config.scanRange);
+    const scanned = deviceStore.scannedRanges ?? (deviceStore.known.size ? ranges : []);
+    const unscanned = ranges.filter((r) => !scanned.includes(r));
+    const learning = new Set(unscanned.length ? expandCidr(unscanned.join(',')) : []);
+    if (scanned.length) for (const ip of expandCidr(scanned.join(','))) learning.delete(ip);
     const newDevices = [];
     const backOnline = [];
     const changedMacs = [];
@@ -100,7 +106,7 @@ export async function runScan(io) {
         && deviceStore.labels[previous.mac]?.approved && !deviceStore.labels[device.mac]?.approved) {
         changedMacs.push({ ip: device.ip, from: previous.mac, to: device.mac });
       }
-      if (deviceStore.remember(device)) newDevices.push(device);
+      if (deviceStore.remember(device) && !learning.has(device.ip)) newDevices.push(device);
       if (device.watch && previous?.missedScans >= OFFLINE_AFTER) backOnline.push(device);
     };
 
@@ -188,13 +194,14 @@ export async function runScan(io) {
     const newConflicts = deviceStore.conflicts.filter((c) => !previousKeys.has(c.key));
 
     deviceStore.setLastScanAt(new Date().toISOString());
+    deviceStore.scannedRanges = [...new Set([...scanned, ...ranges])];
     try {
       deviceStore.save();
       history.save();
     } catch (error) {
       logger.error(`Couldn't save devices: ${error.message}`);
     }
-    if (!firstScan && newDevices.length) {
+    if (newDevices.length) {
       logger.info(`${newDevices.length} new device(s): ${newDevices.map((d) => d.ip).join(', ')}`);
       alertNewDevices(newDevices); // not awaited: a slow webhook mustn't hold up the scan
     }
@@ -206,6 +213,7 @@ export async function runScan(io) {
       logger.warn(`Network conflict(s): ${newConflicts.map((c) => c.key).join(', ')}`);
       alertConflicts(newConflicts);
     }
+    publishSensors(OFFLINE_AFTER); // not awaited either
     const stats = deviceStore.getStats();
     io.emit('scan:complete', {
       ...stats,
@@ -233,8 +241,12 @@ export async function checkSomePorts(io, check = openPorts) {
       .filter((d) => d.status === 'online' && (!d.portsCheckedAt || Date.now() - Date.parse(d.portsCheckedAt) > PORT_CHECK_AGE_MS))
       .slice(0, PORT_CHECKS_PER_SCAN);
     for (const d of due) {
-      const device = deviceStore.setPorts(d.ip, await check(d.ip));
-      if (device) io.emit('device:updated', device);
+      const ports = await check(d.ip);
+      const opened = deviceStore.newPorts(d.ip, ports);
+      const device = deviceStore.setPorts(d.ip, ports);
+      if (!device) continue;
+      io.emit('device:updated', device);
+      alertNewPorts(device, opened);
     }
     if (due.length) deviceStore.save();
     return due.length;

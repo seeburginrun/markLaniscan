@@ -14,19 +14,31 @@
   <WebUI>http://[IP]:4000/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/seeburginrun/unraid-templates/main/marklaniscan.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/seeburginrun/markLaniscan/main/docs/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/seeburginrun/markLaniscan/main/docs/network-map.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/seeburginrun/markLaniscan/main/docs/device-list.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/seeburginrun/markLaniscan/main/docs/device-details.png</Screenshot>
+  <DefaultTagDescription>The newest release. Unraid tells you when there is an update</DefaultTagDescription>
+  <Branch>
+    <Tag>v1.5.0</Tag>
+    <TagDescription>Stay on 1.5.0. It never updates: to move to a newer release, change the tag in Repository</TagDescription>
+  </Branch>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
   <DonateText/>
   <DonateLink/>
-  <Config Name="Scan range" Target="SCAN_RANGE" Default="192.168.1.0/24" Mode="" Description="Your network as CIDR, such as 192.168.1.0/24. Up to a /16" Type="Variable" Display="always" Required="true" Mask="false">192.168.1.0/24</Config>
+  <Config Name="Scan range" Target="SCAN_RANGE" Default="192.168.1.0/24" Mode="" Description="Your network as CIDR, such as 192.168.1.0/24. Separate several with commas. Up to a /16 in all" Type="Variable" Display="always" Required="true" Mask="false">192.168.1.0/24</Config>
   <Config Name="Admin password" Target="ADMIN_PASSWORD" Default="" Mode="" Description="The password for the dashboard (any user name, such as admin). Empty: anyone on your network sees every device" Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Port" Target="PORT" Default="4000" Mode="" Description="The dashboard's port. Host networking: if you change it, change the WebUI address too" Type="Variable" Display="always" Required="true" Mask="false">4000</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/marklaniscan" Mode="rw" Description="Where markLaniscan saves its devices" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/marklaniscan</Config>
   <Config Name="Scan every (minutes)" Target="SCAN_INTERVAL_MINUTES" Default="15" Mode="" Description="Minutes between automatic scans. 0 turns them off" Type="Variable" Display="always" Required="false" Mask="false">15</Config>
-  <Config Name="New-device alert URL" Target="ALERT_WEBHOOK_URL" Default="" Mode="" Description="Gets a JSON POST for new devices and for watched devices going offline or coming back, such as a Home Assistant webhook or Gotify. Empty: no alerts" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="New-device alert URL" Target="ALERT_WEBHOOK_URL" Default="" Mode="" Description="Gets a message for new devices, new open ports, conflicts, and watched devices going offline or coming back, such as a Home Assistant webhook, Gotify, ntfy or Discord. Empty: no alerts" Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Alert quiet hours" Target="ALERT_QUIET_HOURS" Default="" Mode="" Description="Alerts wait during these hours, then arrive as one message, such as 22:00-07:00. Empty: alerts arrive straight away" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Alert format" Target="ALERT_FORMAT" Default="json|ntfy|discord" Mode="" Description="How alerts are written. json suits Home Assistant and Gotify" Type="Variable" Display="always" Required="false" Mask="false">json</Config>
+  <Config Name="MQTT: address" Target="MQTT_URL" Default="" Mode="" Description="An MQTT broker for Home Assistant sensors, such as mqtt://192.168.1.10:1883. Empty: no sensors" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="MQTT: user name" Target="MQTT_USERNAME" Default="" Mode="" Description="The broker's user name, if it needs one" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="MQTT: password" Target="MQTT_PASSWORD" Default="" Mode="" Description="The broker's password, if it needs one" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="Ping timeout (ms)" Target="PING_TIMEOUT_MS" Default="800" Mode="" Description="How long to wait for each ping" Type="Variable" Display="advanced" Required="false" Mask="false">800</Config>
   <Config Name="Pings at once" Target="PING_CONCURRENCY" Default="32" Mode="" Description="How many addresses to ping at the same time" Type="Variable" Display="advanced" Required="false" Mask="false">32</Config>
   <Config Name="Hostname lookups" Target="DNS_LOOKUP_ENABLED" Default="true" Mode="" Description="false skips reverse DNS lookups, for faster scans" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>

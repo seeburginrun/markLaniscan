@@ -5,8 +5,8 @@
 > in production.
 
 markLaniscan finds the devices on your home network and shows them as a live map and a list:
-each device's name, type, IP address, MAC address and maker, whether it's online, and a week of
-its history. It pings every address in a range you choose, reads your network's neighbour table,
+each device's name, type, room, IP address, MAC address and maker, whether it's online, and a month
+of its history. It pings every address in a range you choose, reads your network's neighbour table,
 listens for the names devices announce (Bonjour, UPnP and Windows names) and, if you run a UniFi
 gateway, asks it for its clients and how they're connected.
 
@@ -28,7 +28,8 @@ gateway, asks it for its clients and how they're connected.
 ## Install on Unraid
 
 1. In the **Apps** tab, search for **markLaniscan** and click **Install**.
-2. Set **Scan range** to your network, such as `192.168.1.0/24`. Ranges up to a /16 work.
+2. Set **Scan range** to your network, such as `192.168.1.0/24`. Ranges up to a /16 work, and you can
+   list several with commas between them.
 3. Set **Admin password**.
 4. Click **Apply**, then open `http://<server>:4000`. Sign in with any user name, such as `admin`,
    and your password.
@@ -54,22 +55,24 @@ docker run -d --name marklaniscan --network host --restart unless-stopped \
 - **Network Map** draws each device with an icon for its type. With UniFi, it follows your real
   layout: the router, then its switches and access points, then each device under the one it's
   connected through (a dashed line is Wi-Fi). Without UniFi, devices sit around one hub. A green
-  ring is online, red offline, and a dashed ring means you haven't approved the device.
+  ring is online, red offline, and a dashed ring means you haven't approved the device. Tick
+  **Group by room** to draw a box around each room's devices.
 - **Device List** shows the details, including each device's reply time. Slow replies (over 150 ms)
   show in amber. Click a column heading to sort by it.
-- Filter by **type**, by **approval**, or type in **Search** (IP or MAC address, name, maker,
-  model or notes).
+- Filter by **type**, by **room**, by **approval**, or type in **Search** (IP or MAC address, name, maker,
+  model, room or notes).
 - **Export CSV** downloads the device list for a spreadsheet.
 - Click a device for its details: what it announces itself as, its model, what it's connected
-  through, and a week of history (time online over 24 hours and 7 days, an hour-by-hour strip
-  and its reply times). There you can:
-  - give it a **Name** and **Notes**, and change its **Type** if the guess is wrong. These follow
-    the device's MAC address if its IP address changes
+  through, and its history: time online over 24 hours, 7 days and 30 days, an hour-by-hour strip,
+  its reply times, and **Day by day**, with a row for each day of the last month. There you can:
+  - give it a **Name**, **Room** and **Notes**, and change its **Type** if the guess is wrong. These
+    follow the device's MAC address if its IP address changes
   - tick **Approved** once you know what it is. Not approved devices are marked in the list and
     the map, and **Not approved** in the bar shows only them. **Approve all** approves everything
     you have now, so only newcomers stand out
   - tick **Alert me when it goes offline or comes back**. It counts as offline after missing 2
     scans in a row, so one dropped ping doesn't set off an alert
+  - tick **Show it in Home Assistant**, once you've [set up MQTT](#home-assistant-sensors)
   - click **Wake** to send it a Wake-on-LAN packet, if it has a MAC address and Wake-on-LAN is on
   - click **Check ports** to see which common services it answers on, such as SSH, a web page,
     file sharing, a printer or Home Assistant. That's a plain connection attempt to 19 ports.
@@ -92,8 +95,8 @@ How it names a device, first match first: the name you gave it, its UniFi name, 
 announces (Bonjour/mDNS, UPnP), its DNS hostname, then its Windows (NetBIOS) name. It guesses the
 type from the services it announces, its open ports, maker, model and name.
 
-markLaniscan saves its devices to `devices.json`, and a week of each device's scans to
-`history.json`, in its data folder (`/data` in the container) after each scan, so both survive a
+markLaniscan saves its devices to `devices.json`, and each device's scans to `history.json` (a
+week of every scan, and a month of days), in its data folder (`/data` in the container) after each scan, so both survive a
 restart or an update.
 
 ## Alerts
@@ -106,6 +109,7 @@ message there:
 | `new_device` | A device it has never seen joins your network: a new MAC address, or a new IP address for a device without one. The first scan learns what's already there and sends nothing |
 | `device_offline` | A device you watch misses 2 scans in a row |
 | `device_online` | A device you watch answers again after that |
+| `new_port` | A device answers on a port it never had open before. Its first port check is the starting point and sends nothing. The checks run weekly, so this can take a week |
 | `ip_conflict` | UniFi and markLaniscan's neighbour table give one IP address two different MAC addresses. Often a device with a fixed address clashing with one from DHCP |
 | `duplicate_mac` | One MAC address answers for several IP addresses in your range. That's how ARP spoofing looks, so check it |
 | `mac_changed` | An approved device's IP address now answers with a MAC address you haven't approved |
@@ -125,6 +129,11 @@ Each alert is a JSON POST:
 |---|---|
 | Home Assistant | `http://<home-assistant>:8123/api/webhook/<webhook-id>`, from an automation with a **Webhook** trigger. Use `trigger.json.message` in its notify action |
 | Gotify | `http://<gotify>/message?token=<app-token>` |
+| ntfy | `https://ntfy.sh/<topic>`, or your own server's. Set `ALERT_FORMAT` to `ntfy`. Anyone who knows a topic on ntfy.sh can read it, so pick a name nobody can guess |
+| Discord | The channel's webhook address, from **Edit channel > Integrations**. Set `ALERT_FORMAT` to `discord` |
+
+`ALERT_FORMAT` is also **Format** on the **Settings** page. Alerts to ntfy.sh and Discord leave your
+network, with your devices' names and addresses in them.
 
 ### Quiet hours
 
@@ -137,12 +146,38 @@ alerts survive a restart.
 The times follow the container's `TZ`, which Unraid sets for you. Without it, they're UTC. Every alert waits, including the
 conflict ones.
 
+## Home Assistant sensors
+
+markLaniscan can give Home Assistant a sensor for each device you choose, which shows whether the
+device is online. You need an MQTT broker, such as Home Assistant's Mosquitto add-on, and its MQTT
+integration.
+
+1. On the **Settings** page, set **MQTT address** to the broker, such as `mqtt://192.168.1.10:1883`,
+   and its user name and password. Click **Save**. The page says whether the broker answered.
+2. Open a device and tick **Show it in Home Assistant**.
+
+The sensor appears in Home Assistant by itself, in the device's room if you set one. It has the IP
+address, MAC address, reply time and last seen time as attributes, and updates after each scan. A
+device counts as offline after missing 2 scans in a row. If markLaniscan stops, its sensors go to
+**Unavailable**. Untick the box to remove a sensor.
+
+`mqtt://` sends the password unencrypted. Use `mqtts://` if your broker has a trusted certificate.
+
+## Back up your names and notes
+
+On the **Settings** page, **Download a backup** saves one file with the names, rooms, notes, types,
+approvals and tick boxes you've set. **Restore a backup** puts them back. It replaces what you've set
+on the devices in the file, and leaves the others alone.
+
+The file leaves out the settings on that page and the history. To keep those too, back up the whole
+data folder.
+
 ## Settings
 
-The **Settings** page changes the scan range, how often and how it scans, the alert URL, quiet
-hours and the UniFi connection while markLaniscan runs. It saves them to `settings.json` in the data folder, and
-they win over the template's values until you click **Reset to template values**. The API key and
-the alert URL are never shown again once saved. The password and port can only be set in the
+The **Settings** page changes the scan range, how often and how it scans, the alert URL,
+format and quiet hours, MQTT and the UniFi connection while markLaniscan runs. It saves them to `settings.json` in the data folder, and
+they win over the template's values until you click **Reset to template values**. The API key,
+the MQTT password and the alert URL are never shown again once saved. The password and port can only be set in the
 template.
 
 Set these as environment variables (the Unraid template has a field for each), or in
@@ -150,7 +185,7 @@ Set these as environment variables (the Unraid template has a field for each), o
 
 | Variable | What it does | Default |
 |---|---|---|
-| `SCAN_RANGE` | The range to scan, as CIDR. Up to a /16 | `192.168.1.0/24` |
+| `SCAN_RANGE` | The range to scan, as CIDR. Separate several with commas. Up to a /16 in all. See [Networks with VLANs](#networks-with-vlans) | `192.168.1.0/24` |
 | `ADMIN_PASSWORD` | The password for the dashboard and API. Empty turns sign-in off | Empty |
 | `PORT` | The port the dashboard listens on | `4000` |
 | `PING_TIMEOUT_MS` | How long to wait for each ping | `800` |
@@ -158,12 +193,24 @@ Set these as environment variables (the Unraid template has a field for each), o
 | `SCAN_INTERVAL_MINUTES` | Minutes between automatic scans, up to 10080 (a week). `0` turns them off | `15` |
 | `ALERT_WEBHOOK_URL` | Where to post alerts. See [Alerts](#alerts) | Empty |
 | `ALERT_QUIET_HOURS` | When alerts wait, such as `22:00-07:00`. See [Quiet hours](#quiet-hours) | Empty |
+| `ALERT_FORMAT` | How alerts are written: `json`, `ntfy` or `discord` | `json` |
+| `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | The broker for [Home Assistant sensors](#home-assistant-sensors) | Empty |
 | `DATA_DIR` | Where `devices.json` is kept. Empty keeps devices in memory only | `/data` in the container |
 | `PUID`, `PGID` | Who owns the data folder | `99`, `100` (Unraid's nobody and users) |
 | `DNS_LOOKUP_ENABLED` | `false` skips hostname lookups, for faster scans | `true` |
 | `AUTO_PORT_CHECK` | `false` stops the port checks after each scan | `true` |
 | `VENDOR_LOOKUP_ONLINE` | `true` asks api.macvendors.com about makers missing from the built-in list. That sends the first half of each unknown MAC address to that service | `false` |
 | `UNIFI_ENABLED` and the other `UNIFI_` variables | See [Connect a UniFi gateway](#connect-a-unifi-gateway) | Off |
+
+### Networks with VLANs
+
+List each VLAN's range, such as `192.168.1.0/24, 192.168.20.0/24`. markLaniscan learns a range you
+add without sending a new-device alert for everything in it.
+
+Your router has to let markLaniscan reach the other VLANs, and their devices have to answer pings.
+MAC addresses, makers and most names don't cross a router, so on another VLAN markLaniscan knows a
+device by its IP address alone. With a UniFi gateway connected, it gets the MAC addresses and names
+from UniFi.
 
 ## Connect a UniFi gateway
 
@@ -204,30 +251,16 @@ npm run build && npm start            # the built dashboard, served by the serve
 | Connections | Plain HTTP, so the password crosses your network unencrypted. Put a reverse proxy with HTTPS in front if you need that |
 | The container | Starts as root only to hand the data folder to `PUID`:`PGID`, then runs as that user. `ping` has only the raw-network capability it needs |
 | Alerts | Sent only to the alert URL you set. They hold the device's details |
+| MQTT | Sent only to the broker you set, for the devices you tick |
 | Name lookups | mDNS, SSDP and NetBIOS questions on your own network only. A device's UPnP description is read only from that device's own address |
 | Port checks | A connection attempt to 19 ports, and the title of any web page, following redirects only on the same device. Intrusion detection (such as UniFi's) can see this as a port scan: allow markLaniscan's address there, or turn automatic checks off |
-| Settings page | Behind the password like the rest. Once saved, the UniFi API key and alert URL never go back to the browser. `settings.json` is readable only by the container's user |
+| Settings page | Behind the password like the rest. Once saved, the UniFi API key, MQTT password and alert URL never go back to the browser. `settings.json` is readable only by the container's user |
 
 [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
 
 ## Roadmap
 
-Next:
-
-- [ ] **An alert when a device opens a new port.** The weekly port checks already collect the ports,
-  so markLaniscan can tell you when a camera or a plug starts answering on one it didn't use before.
-- [ ] **Back up and restore** your names, notes, types and approvals as one file, from the
-  **Settings** page.
-- [ ] **Rooms.** Say where each device is, then filter the list and group the map by room.
-
-Later:
-
-- [ ] Home Assistant sensors over MQTT, one for each device you choose, to show whether it's online
-- [ ] Alerts in the formats ntfy and Discord expect
-- [ ] More than one scan range, for networks split into VLANs
-- [ ] A month of history, with a day-by-day view
-
-Nothing here has a date. To suggest something, open an
+Version 1.5.0 finished the list, so nothing is waiting. To suggest something, open an
 [issue](https://github.com/seeburginrun/markLaniscan/issues).
 
 ## Licence
@@ -246,4 +279,6 @@ network: they must be able to get its source code.
 ## Release
 
 Push a version tag (such as `v1.0.0`) and GitHub Actions builds the image
-`ghcr.io/seeburginrun/marklaniscan`.
+`ghcr.io/seeburginrun/marklaniscan`. Then change the version under `<Branch>` in
+`deploy/marklaniscan.xml`, and copy that file to
+[unraid-templates](https://github.com/seeburginrun/unraid-templates).

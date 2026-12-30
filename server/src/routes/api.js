@@ -11,9 +11,11 @@ import { publicSettings, updateSettings, resetSettings, SettingsError } from '..
 import { scheduleScans } from '../scanner/schedule.js';
 import { resetUnifi } from '../integrations/unifiSource.js';
 import { history } from '../history.js';
-import { TYPES } from '../deviceType.js';
+import { cleanLabel, makeBackup, readBackup } from '../labels.js';
+import { alertNewPorts } from '../alerts.js';
+import { mqttStatus, publishSensors } from '../mqtt.js';
 
-const CSV_COLUMNS = ['ip', 'mac', 'displayName', 'name', 'hostname', 'type', 'approved', 'vendor', 'model', 'status', 'firstSeen', 'lastSeen',
+const CSV_COLUMNS = ['ip', 'mac', 'displayName', 'name', 'hostname', 'type', 'room', 'approved', 'vendor', 'model', 'status', 'firstSeen', 'lastSeen',
   'rtt', 'source', 'connectionType', 'network', 'ports', 'notes'];
 
 // One CSV cell. A leading = + - @ is quoted away, so a spreadsheet can't run a hostname as a formula.
@@ -56,32 +58,41 @@ export function createApiRouter(io) {
     res.type('text/csv').attachment('marklaniscan-devices.csv').send([CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n');
   });
 
-  // PUT /api/devices/:ip/label - what you set on a device: name, notes, watch,
-  // approved and type. Only the fields sent change. They follow the device's MAC address.
+  // PUT /api/devices/:ip/label - what you set on a device (see labels.js). Only the fields
+  // sent change. They follow the device's MAC address.
   router.put('/devices/:ip/label', (req, res) => {
-    const body = req.body ?? {};
-    const changes = {};
-    const bad = (message) => res.status(400).json({ status: 'error', message });
-    for (const [key, max] of [['name', 60], ['notes', 500]]) {
-      if (!(key in body)) continue;
-      if (typeof body[key] !== 'string' || body[key].length > max) return bad(`${key === 'name' ? 'Name' : 'Notes'}: up to ${max} characters`);
-      changes[key] = body[key].trim();
-    }
-    for (const key of ['watch', 'approved']) {
-      if (!(key in body)) continue;
-      if (typeof body[key] !== 'boolean') return bad(`${key}: true or false`);
-      changes[key] = body[key];
-    }
-    if ('type' in body) {
-      // '' goes back to the guessed type
-      if (body.type !== '' && !TYPES[body.type]) return bad(`type: one of ${Object.keys(TYPES).join(', ')}, or empty`);
-      changes.type = body.type;
+    let changes;
+    try {
+      changes = cleanLabel(req.body);
+    } catch (error) {
+      return res.status(400).json({ status: 'error', message: error.message });
     }
     const device = deviceStore.setLabel(req.params.ip, changes);
     if (!device) return res.status(404).json({ status: 'error', message: 'No such device' });
     saveQuietly();
     io.emit('device:updated', device);
     res.json({ device });
+    if (config.mqtt.url && (device.homeAssistant || deviceStore.mqttPublished.includes(device.mac || device.ip))) publishSensors();
+  });
+
+  // GET /api/backup - what you set on your devices, as one file. POST puts one back.
+  router.get('/backup', (req, res) => {
+    const day = new Date().toISOString().slice(0, 10);
+    res.attachment(`marklaniscan-backup-${day}.json`).json(makeBackup(deviceStore.labels, config.version));
+  });
+
+  router.post('/backup', (req, res) => {
+    let labels;
+    try {
+      labels = readBackup(req.body);
+    } catch (error) {
+      return res.status(400).json({ status: 'error', message: error.message });
+    }
+    deviceStore.restoreLabels(labels);
+    saveQuietly();
+    io.emit('device:snapshot', deviceStore.getAll());
+    res.json({ restored: Object.keys(labels).length });
+    publishSensors();
   });
 
   // POST /api/devices/approve-all - approves every device known now
@@ -92,7 +103,7 @@ export function createApiRouter(io) {
     res.json({ approved });
   });
 
-  // GET /api/devices/:ip/history - a week of scans: uptime, reply times, first seen
+  // GET /api/devices/:ip/history - a week of scans and a month of days: uptime, reply times, first seen
   router.get('/devices/:ip/history', (req, res) => {
     const device = deviceStore.get(req.params.ip);
     if (!device) return res.status(404).json({ status: 'error', message: 'No such device' });
@@ -104,7 +115,7 @@ export function createApiRouter(io) {
     const device = deviceStore.get(req.params.ip);
     if (!device?.mac) return res.status(404).json({ status: 'error', message: 'No MAC address known for that device' });
     try {
-      await wake(device.mac, broadcastAddress(config.scanRange));
+      await wake(device.mac, broadcastAddress(config.scanRange, device.ip));
       res.json({ status: 'sent' });
     } catch (error) {
       res.status(500).json({ status: 'error', message: `Couldn't send it: ${error.message}` });
@@ -119,8 +130,11 @@ export function createApiRouter(io) {
     if (checking.has(ip)) return res.status(409).json({ status: 'error', message: 'Already checking that device' });
     checking.add(ip);
     try {
-      const device = deviceStore.setPorts(ip, await openPorts(ip));
+      const ports = await openPorts(ip);
+      const opened = deviceStore.newPorts(ip, ports);
+      const device = deviceStore.setPorts(ip, ports);
       saveQuietly();
+      if (device) alertNewPorts(device, opened);
       io.emit('device:updated', device);
       res.json({ device });
     } finally {
@@ -129,7 +143,8 @@ export function createApiRouter(io) {
   });
 
   // GET /api/settings, PUT /api/settings (changes only), DELETE /api/settings (back to the template)
-  router.get('/settings', (req, res) => res.json(publicSettings()));
+  const shown = (settings) => ({ ...settings, mqtt: mqttStatus() });
+  router.get('/settings', (req, res) => res.json(shown(publicSettings())));
 
   const applied = (settings) => {
     resetUnifi();
@@ -138,17 +153,21 @@ export function createApiRouter(io) {
     return settings;
   };
 
-  router.put('/settings', (req, res) => {
+  router.put('/settings', async (req, res) => {
+    let settings;
     try {
-      res.json(applied(updateSettings(req.body)));
+      settings = applied(updateSettings(req.body));
     } catch (error) {
-      if (!(error instanceof SettingsError)) throw error;
-      res.status(400).json({ status: 'error', message: error.message });
+      res.status(error instanceof SettingsError ? 400 : 500).json({ status: 'error', message: error.message });
+      return;
     }
+    // New MQTT settings are tried now, so the page can say whether they work
+    if (Object.keys(req.body).some((key) => key.startsWith('mqtt'))) await publishSensors();
+    res.json(shown(settings));
   });
 
   router.delete('/settings', (req, res) => {
-    res.json(applied(resetSettings()));
+    res.json(shown(applied(resetSettings())));
   });
 
   // GET /api/stats - network statistics
@@ -159,6 +178,7 @@ export function createApiRouter(io) {
       scanRange: config.scanRange,
       scanning: isScanning(),
       unifi: getUnifiStatus(),
+      mqtt: Boolean(config.mqtt.url),
     });
   });
 
