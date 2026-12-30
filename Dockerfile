@@ -1,5 +1,5 @@
 # Build the dashboard, then run the server on Node with ping and ip installed.
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/
@@ -8,7 +8,7 @@ RUN npm ci
 COPY client client
 RUN npm run build
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 LABEL org.opencontainers.image.source=https://github.com/seeburginrun/markLaniscan
 # ping and ip (neighbour table); setcap lets ping work without root
 RUN apt-get update \
