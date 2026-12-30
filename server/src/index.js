@@ -14,6 +14,7 @@ import { deviceStore } from './deviceStore.js';
 import { history } from './history.js';
 import { runScan } from './scanner/scan.js';
 import { scheduleScans } from './scanner/schedule.js';
+import { watchQuietHours } from './alerts.js';
 import { loadSettings } from './settings.js';
 
 if (config.dataDir) {
@@ -81,6 +82,7 @@ server.listen(config.port, () => {
       : 'UniFi integration disabled'
   );
   scheduleScans(io);
+  watchQuietHours();
   if (config.scanIntervalMinutes > 0) {
     setTimeout(() => runScan(io).catch((error) => logger.error('Unhandled scan error', error)), 5000);
   }

@@ -133,6 +133,9 @@ export default function SettingsPage() {
         <Row label="Alert URL" hint="Gets a JSON POST for new devices and for watched devices going offline or coming back">
           {secret('alertWebhookUrl', 'alertWebhookUrlSet', 'Such as a Home Assistant webhook')}
         </Row>
+        <Row label="Quiet hours" hint="Alerts wait until these are over, then arrive as one message. Empty turns them off">
+          <input className={FIELD} value={form.alertQuietHours} onChange={set('alertQuietHours')} placeholder="22:00-07:00" />
+        </Row>
       </Section>
 
       <Section title="UniFi">
